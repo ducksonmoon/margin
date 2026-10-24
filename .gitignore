@@ -1,0 +1,5 @@
+node_modules/
+reader-test.pdf
+test-fixture.cjs
+fix.cjs
+serve.cjs
