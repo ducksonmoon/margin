@@ -18,6 +18,7 @@ Open <http://127.0.0.1:4318>. The checked-in `dist/` directory can also be serve
 
 - Open the library menu to add a PDF, EPUB, text, or Markdown file.
 - Double-click a word to translate it. Select a passage to highlight or translate it.
+- Use Highlight and Translate on the same selection, in either order. Highlighting keeps the translation open; it also works while translation is loading or unavailable. Click Highlighted again to remove the highlight.
 - Save translations to your vocabulary, or add thoughts to highlights in Notebook.
 - Use the arrow keys to change pages and A− / A＋ to adjust size.
 - Press F for focus mode. Escape closes the translation or drawer first, then leaves focus mode.
@@ -41,7 +42,7 @@ PDF layout, diagrams, and code are preserved with Mozilla PDF.js. Scanned PDFs r
 
 ## Verification
 
-The current version was checked in the browser for PDF import, persistent highlights and page position, Persian translation inside focus mode, closing translation without a scroll jump, library and notebook drawers, and PDF fitting in an 800-pixel-wide desktop window. Automated checks currently cover source syntax and build completion.
+The current version was checked in the browser for PDF import, persistent highlights and page position, Persian translation inside focus mode, closing translation without a scroll jump, library and notebook drawers, and PDF fitting in an 800-pixel-wide desktop window. The selection flow was also checked for highlight then translate without reselection, translation then highlight without closing the popup, and highlighting while translation cannot run. Automated checks currently cover source syntax and build completion.
 
 ## Dependencies
 
