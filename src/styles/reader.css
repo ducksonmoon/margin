@@ -65,9 +65,17 @@ button {
   background: transparent;
   border-radius: 6px;
   padding: 8px 11px;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:hover {
+/* Hover only where there is a pointer: on a touch screen it sticks after a tap. */
+@media (hover: hover) {
+  button:hover {
+    background: var(--wash);
+  }
+}
+
+button:active {
   background: var(--wash);
 }
 
@@ -522,7 +530,13 @@ body.night #paper.pdf canvas {
   color: white;
 }
 
-.primary:hover {
+@media (hover: hover) {
+  .primary:hover {
+    background: #46735b;
+  }
+}
+
+.primary:active {
   background: #46735b;
 }
 
@@ -681,9 +695,15 @@ body.night #paper.pdf canvas {
   font-size: 12px;
 }
 
-#selectionbar button:hover,
+#selectionbar button:active,
 #selectionbar button[aria-pressed='true'] {
   background: #486250;
+}
+
+@media (hover: hover) {
+  #selectionbar button:hover {
+    background: #486250;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -819,12 +839,22 @@ details small {
   fill: currentColor;
 }
 
-#player button:hover,
-#player select:hover {
+#player button:active,
+#player select:active {
   background: #486250;
 }
 
+@media (hover: hover) {
+  #player button:hover,
+  #player select:hover {
+    background: #486250;
+  }
+}
+
 #player select {
+  -webkit-tap-highlight-color: transparent;
+  /* As wide as the choice shown, where browsers can, not the longest one. */
+  field-sizing: content;
   min-width: 0;
   padding: 7px 4px;
   border: 0;
@@ -864,6 +894,11 @@ details small {
 
 .focus #player {
   bottom: 14px;
+}
+
+/* Listen stays lit while the book is read aloud. */
+#listen[aria-pressed='true'] {
+  background: var(--wash);
 }
 
 body.listening #toast {
@@ -974,5 +1009,119 @@ body.listening.voice-status #toast {
 
   #paper {
     padding: 28px 20px 50px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Touch screens                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Controls a finger can hit (44 px tall, as Apple and WCAG advise), and
+ * form fields at 16 px, below which iPhone Safari zooms the page in when
+ * one is tapped.
+ */
+@media (pointer: coarse) {
+  input,
+  select {
+    font-size: 16px;
+  }
+
+  #libraryToggle,
+  .toolbar button {
+    min-height: 44px;
+  }
+
+  .toolbar button {
+    min-width: 40px;
+  }
+
+  footer {
+    height: 45px;
+    font-size: 13px;
+  }
+
+  footer button {
+    align-self: stretch;
+    min-width: 56px;
+  }
+
+  footer input {
+    min-height: 36px;
+  }
+
+  .langrow select {
+    font-size: 16px;
+  }
+
+  #selectionbar button,
+  .drawerheading button,
+  .popupheading button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .selection-actions button,
+  .tabs button,
+  #export {
+    min-height: 44px;
+  }
+
+  summary {
+    padding: 12px 0;
+    font-size: 12px;
+  }
+
+  #player {
+    bottom: 57px;
+  }
+
+  #player button {
+    flex-shrink: 0;
+    min-width: 40px;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+
+  #player svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  #player select {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  /* The voice's name takes the room there is; the speed keeps its own. */
+  #playerRate {
+    flex-shrink: 0;
+  }
+
+  #playerVoice {
+    max-width: 170px;
+  }
+
+  #toast {
+    bottom: 62px;
+  }
+
+  body.listening #toast {
+    bottom: 119px;
+  }
+
+  body.listening.voice-status #toast {
+    bottom: 167px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 380px) {
+  #libraryToggle {
+    gap: 8px;
+  }
+
+  .toolbar button {
+    min-width: 36px;
+    padding: 0 6px;
   }
 }
