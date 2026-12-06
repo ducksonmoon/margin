@@ -11,6 +11,7 @@
  */
 
 import { $ } from './dom.js';
+import { clearLookup } from './highlights.js';
 import { notifyAnnotationsChanged, persist, state } from './state.js';
 import { preferences } from './storage.js';
 import { exceedsLengthLimit, isRightToLeft, translateText } from './translator.js';
@@ -38,6 +39,7 @@ export function closeTranslation() {
   lookupId++;
   shown = null;
   $('translation').hidden = true;
+  clearLookup();
 }
 
 /**

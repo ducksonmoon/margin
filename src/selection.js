@@ -8,7 +8,7 @@
  */
 
 import { $ } from './dom.js';
-import { findHighlight, selectionKey, textOffsets, textRoot } from './highlights.js';
+import { findHighlight, markLookup, selectionKey, textOffsets, textRoot } from './highlights.js';
 import { notifyAnnotationsChanged, persist, state } from './state.js';
 import { closeTranslation, isTranslationOpen, positionTranslation, showTranslation } from './translation-popup.js';
 
@@ -17,10 +17,14 @@ const pendingHighlights = new Set();
 
 const TOOLBAR_MARGIN = 8;
 const SELECTION_KEYS = ['Shift', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
-/** Room for the handles a phone draws under a selection. */
-const HANDLE_ROOM = 30;
-/** Room for the Copy / Look Up menu a phone shows above a selection. */
-const MENU_ROOM = 60;
+/**
+ * Room for what a phone draws beside a selection: its Copy / Look Up menu,
+ * above the selection or, near the top of the screen, below it, and the
+ * handles under it.
+ */
+const MENU_ROOM = 64;
+/** Space between the docked toolbar and the edge of the page. */
+const DOCK_GAP = 12;
 /** How long a touch selection must stay still before the toolbar shows. */
 const SETTLE_MS = 300;
 
@@ -91,22 +95,52 @@ function captureSelection() {
 }
 
 /**
- * Above the selection for a mouse. For a finger, below the selection's
- * handles, since the phone's own menu sits above it; above both when there
- * is no room below. Either way it lines up with where the selection starts:
- * its left edge, or its right one in right-to-left text.
+ * The space between the header and the footer, or the read-aloud player
+ * when it shows: `{ ceiling, floor }` in viewport pixels. Focus mode hides
+ * the header and footer.
+ */
+function pageSpace() {
+  let floor = innerHeight;
+  for (const element of [document.querySelector('footer'), $('player')]) {
+    const box = element?.hidden ? null : element?.getBoundingClientRect();
+    if (box?.height && box.top > innerHeight / 2) floor = Math.min(floor, box.top);
+  }
+  const header = document.querySelector('header')?.getBoundingClientRect();
+  const ceiling = header?.height && header.bottom < innerHeight / 2 ? Math.max(0, header.bottom) : 0;
+  return { ceiling, floor };
+}
+
+/**
+ * For a mouse, just above the selection, lined up with where it starts: its
+ * left edge, or its right one in right-to-left text.
+ *
+ * For a finger, docked at the bottom of the page. A phone shows its own menu
+ * (Copy, Look Up, Share) beside the selection, above it or below it as room
+ * allows, and that menu covers anything a page draws. Docked, the toolbar
+ * stays out of its way wherever the selection is, and the same buttons are
+ * in the same place every time. When the selection reaches down to the
+ * dock, the toolbar docks at the top instead, so it does not cover the
+ * selection's handles; the phone's menu then sits beside the selection,
+ * well below.
  */
 function showToolbar(rect) {
   const bar = $('selectionbar');
   bar.hidden = false;
   const height = bar.offsetHeight;
-  let top = rect.top - height - TOOLBAR_MARGIN;
+  const width = bar.offsetWidth;
   if (pointerType !== 'mouse') {
-    const below = rect.bottom + HANDLE_ROOM;
-    top = below + height <= innerHeight - TOOLBAR_MARGIN ? below : rect.top - height - MENU_ROOM;
+    const { ceiling, floor } = pageSpace();
+    const bottom = floor - height - DOCK_GAP;
+    const top = ceiling + DOCK_GAP;
+    const crowdsBottom = rect.bottom + MENU_ROOM > bottom;
+    const roomAtTop = rect.top - MENU_ROOM > top + height;
+    bar.style.left = `${Math.max(TOOLBAR_MARGIN, (innerWidth - width) / 2)}px`;
+    bar.style.top = `${crowdsBottom && roomAtTop ? top : bottom}px`;
+    return;
   }
-  const start = rect.direction === 'rtl' ? rect.right - bar.offsetWidth : rect.left;
-  const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, start);
+  const start = rect.direction === 'rtl' ? rect.right - width : rect.left;
+  const left = Math.min(innerWidth - width - TOOLBAR_MARGIN, start);
+  const top = rect.top - height - TOOLBAR_MARGIN;
   bar.style.left = `${Math.max(TOOLBAR_MARGIN, left)}px`;
   bar.style.top = `${Math.max(TOOLBAR_MARGIN, Math.min(innerHeight - height - TOOLBAR_MARGIN, top))}px`;
 }
@@ -158,9 +192,18 @@ async function toggleHighlight() {
   if (isTranslationOpen()) positionTranslation();
 }
 
+/**
+ * Opens the translation. On a phone the browser's selection is cleared
+ * first, so its menu goes away instead of covering the popup, and the
+ * passage stays marked while the popup is open.
+ */
 function translateSelection() {
   if (!state.selection) return;
   $('selectionbar').hidden = true;
+  if (pointerType !== 'mouse') {
+    markLookup(state.selection);
+    getSelection().removeAllRanges();
+  }
   refreshHighlightButtons();
   showTranslation(state.selection);
 }
