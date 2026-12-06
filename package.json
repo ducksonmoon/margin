@@ -1,19 +1,24 @@
 {
   "name": "margin",
-  "version": "0.2.0",
-  "description": "A quiet desktop book reader with PDF highlighting and in-place Persian translation.",
+  "version": "0.3.0",
+  "description": "A quiet desktop book reader with highlights, notes, and in-place Persian translation.",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node build.cjs",
     "start": "node serve.cjs",
-    "check": "node --check app.js && node --check build.cjs && node --check serve.cjs"
+    "dev": "node build.cjs && node serve.cjs",
+    "test": "node --test",
+    "check": "node build.cjs --check && node --check serve.cjs && node --test"
   },
-  "keywords": [],
-  "author": "",
-  "type": "module",
   "dependencies": {
-    "esbuild": "^0.28.2",
     "fflate": "^0.8.3",
     "pdfjs-dist": "^6.4.299"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
