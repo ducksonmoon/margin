@@ -2,13 +2,16 @@
 
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
 
-// build.cjs copies the worker and these resources into dist/.
-GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+// build.cjs copies the worker and these resources into dist/, next to the
+// bundle. They are resolved from the bundle's own URL so the app also works
+// from a subfolder, such as a GitHub Pages project site.
+const resource = path => new URL(path, import.meta.url).href;
+GlobalWorkerOptions.workerSrc = resource('./pdf.worker.min.mjs');
 const RESOURCES = {
-  cMapUrl: '/cmaps/',
+  cMapUrl: resource('./cmaps/'),
   cMapPacked: true,
-  standardFontDataUrl: '/standard_fonts/',
-  wasmUrl: '/wasm/',
+  standardFontDataUrl: resource('./standard_fonts/'),
+  wasmUrl: resource('./wasm/'),
 };
 
 /** Device pixels per CSS pixel, capped to keep canvases a reasonable size. */
