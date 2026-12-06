@@ -133,6 +133,7 @@ export function parseEpub(data) {
   return {
     title: firstText(packageDocument, 'title'),
     author: firstText(packageDocument, 'creator'),
+    language: firstText(packageDocument, 'language'),
     cover,
     pages: linkPages(pages, book.linkTargets),
     resources: book.resources,

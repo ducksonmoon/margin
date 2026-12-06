@@ -39,6 +39,7 @@ export function createStarterBook(starter) {
     id: starter.id,
     title: starter.title,
     author: starter.author,
+    language: 'en',
     kind: 'epub',
     cover: starter.cover,
     page: 1,

@@ -27,6 +27,7 @@ let pageLoading = false;
 let restoredScrollTop = null;
 /** Object URLs for the open book's images, created as pages need them. */
 const resourceUrls = new Map();
+const renderListeners = [];
 
 const zoomOf = book => book.zoom ?? 1;
 
@@ -111,6 +112,11 @@ async function loadImages(paper) {
   await Promise.allSettled(images.map(image => image.decode()));
 }
 
+/** Calls `listener()` after each page is rendered, with its highlights and scroll position in place. */
+export function onPageRendered(listener) {
+  renderListeners.push(listener);
+}
+
 /** Renders the open book's current page and restores its highlights and scroll position. */
 export async function renderPage() {
   const book = state.book;
@@ -148,6 +154,8 @@ export async function renderPage() {
     paintHighlights();
     restoredScrollTop = book.scroll?.[book.page] ?? 0;
     $('scroller').scrollTop = restoredScrollTop;
+    pageLoading = false;
+    for (const listener of renderListeners) listener();
   } catch (error) {
     if (isStale()) return;
     console.error(error);

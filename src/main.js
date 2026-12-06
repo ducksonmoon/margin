@@ -18,6 +18,7 @@ import { closeDrawers, initDrawers, isDrawerOpen } from './drawers.js';
 import { paintHighlights } from './highlights.js';
 import { initLibrary, openLibrary, sortBooks } from './library.js';
 import { initNotebook, openNotebook, renderNotebook } from './notebook.js';
+import { initReadAloud, toggleReading } from './read-aloud.js';
 import { goToPage, initReader, openBook } from './reader.js';
 import { createSampleBook, SAMPLE_BOOK_ID } from './sample-book.js';
 import { closeSelection, initSelection, isSelectionActive, refreshHighlightButtons } from './selection.js';
@@ -66,6 +67,7 @@ function handleKeydown(event) {
   if (modified || extendsSelection || isTypingTarget(event.target) || isDrawerOpen() || !state.book) return;
 
   if (event.key === 'f' || event.key === 'F') setFocusMode(!isFocusMode());
+  else if (event.key === 'l' || event.key === 'L') toggleReading();
   else if (event.key === 'ArrowRight') goToPage(state.book.page + 1);
   else if (event.key === 'ArrowLeft') goToPage(state.book.page - 1);
 }
@@ -77,6 +79,7 @@ function initControls() {
   initReader();
   initLibrary();
   initNotebook();
+  initReadAloud();
 
   $('libraryToggle').onclick = openLibrary;
   $('notesToggle').onclick = openNotebook;

@@ -40,6 +40,7 @@ export async function createBookFromFile(file) {
     const epub = parseEpub(data);
     book.title = epub.title || book.title;
     if (epub.author) book.author = epub.author;
+    if (epub.language) book.language = epub.language;
     const cover = await coverThumbnail(epub.cover);
     if (cover) book.cover = cover;
     book.total = epub.pages.length;
