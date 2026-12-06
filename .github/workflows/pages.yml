@@ -1,4 +1,5 @@
-# Tests every pull request, and publishes main to GitHub Pages.
+# Tests every pull request (unit tests and the browser tests), and publishes
+# main to GitHub Pages once both pass.
 #
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Test and deploy
@@ -46,9 +47,42 @@ jobs:
         with:
           path: dist
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+
+      # The natural-voice tests download the real voice models once.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/margin-e2e/voices
+          key: piper-voices-${{ hashFiles('src/natural-voices.js') }}
+
+      # The app as committed in dist/, which the build job checks against the source.
+      - run: npx playwright test
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { before, beforeEach, describe, test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { cleanPage } from '../src/backup.js';
 import { parseEpub } from '../src/import/epub.js';
 import { createStarterBook, missingStarterBooks, rememberRemoved, STARTER_BOOKS } from '../src/starter-books.js';
 
@@ -23,6 +24,9 @@ describe('starter books', () => {
       // The page count shows in the library before the book is first opened.
       assert.equal(book.pages.length, starter.total);
       assert.ok(Object.keys(book.resources).length > 0, 'has images');
+      // Real books use most of what the importer writes; a restored backup's
+      // page check must let all of it through untouched.
+      for (const [index, page] of book.pages.entries()) assert.equal(cleanPage(page), page, `page ${index + 1}`);
     });
   }
 

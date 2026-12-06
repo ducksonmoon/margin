@@ -6,3 +6,7 @@ fix.cjs
 .env.*
 !.env.example
 *.log
+
+# Browser test results
+/test-results/
+/playwright-report/

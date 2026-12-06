@@ -1,6 +1,6 @@
 {
   "name": "margin",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A quiet desktop book reader with highlights, notes, and in-place Persian translation.",
   "private": true,
   "type": "module",
@@ -12,6 +12,8 @@
     "start": "node serve.cjs",
     "dev": "node build.cjs && node serve.cjs",
     "test": "node --test",
+    "test:browser": "playwright test --project=app",
+    "test:voices": "playwright test --project=voices",
     "check": "node build.cjs --check && node --check serve.cjs && node --test"
   },
   "dependencies": {
@@ -21,6 +23,7 @@
     "pdfjs-dist": "^6.4.299"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1"
   }

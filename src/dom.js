@@ -27,12 +27,18 @@ export function toast(message) {
   toastTimer = setTimeout(() => element.classList.remove('visible'), TOAST_DURATION_MS);
 }
 
-/** Saves `text` as a file through the browser's download flow. */
-export function downloadText(filename, text, type = 'text/markdown;charset=utf-8') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+/** Saves a Blob as a file through the browser's download flow. */
+export function downloadFile(filename, blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Long enough for the browser to take hold of a large file.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Saves `text` as a file through the browser's download flow. */
+export function downloadText(filename, text, type = 'text/markdown;charset=utf-8') {
+  downloadFile(filename, new Blob([text], { type }));
 }

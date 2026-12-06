@@ -7,7 +7,8 @@
  *   reader.js             opening books, rendering pages, navigation, zoom
  *   selection.js          the Highlight / Translate toolbar on selected text
  *   translation-popup.js  translations shown beside the selection
- *   library.js            the library drawer: adding and removing books
+ *   library.js            the library drawer: adding and removing books, backups
+ *   backup.js             the library backup file: writing, reading, merging
  *   notebook.js           the notebook drawer: highlights, thoughts, words
  *   storage.js            IndexedDB and preferences
  */
@@ -24,7 +25,7 @@ import { createSampleBook, SAMPLE_BOOK_ID } from './sample-book.js';
 import { closeSelection, initSelection, isSelectionActive, refreshHighlightButtons } from './selection.js';
 import { missingStarterBooks } from './starter-books.js';
 import { onAnnotationsChange, state } from './state.js';
-import { loadBooks, openDatabase, preferences, saveBook } from './storage.js';
+import { keepLibrary, loadBooks, openDatabase, preferences, saveBook } from './storage.js';
 import { initTranslationPopup } from './translation-popup.js';
 
 const isFocusMode = () => document.body.classList.contains('focus');
@@ -89,6 +90,8 @@ function initControls() {
   document.addEventListener('keydown', handleKeydown);
 
   onAnnotationsChange(book => {
+    // A highlight or a saved word is worth keeping: ask the browser not to clear the library.
+    keepLibrary();
     if (book !== state.book) return;
     paintHighlights();
     renderNotebook();

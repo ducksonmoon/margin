@@ -616,12 +616,38 @@ body.night #paper.pdf canvas {
   color: var(--muted);
 }
 
+.backup {
+  display: flex;
+  gap: 8px;
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.backup button {
+  flex: 1;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* "Backing up…" stays readable while it works. */
+.backup button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
 .storagehint {
   display: block;
-  margin-top: 30px;
+  margin-top: 14px;
   font-size: 11px;
   line-height: 1.6;
   color: var(--muted);
+}
+
+#storageStatus {
+  display: block;
+  margin-bottom: 6px;
 }
 
 /* Notebook */
@@ -1050,7 +1076,9 @@ body.listening.voice-status #toast {
     min-height: 36px;
   }
 
+  /* A set height, so the menus do not shrink with the system's font. */
   .langrow select {
+    min-height: 44px;
     font-size: 16px;
   }
 
@@ -1063,6 +1091,7 @@ body.listening.voice-status #toast {
 
   .selection-actions button,
   .tabs button,
+  .backup button,
   #export {
     min-height: 44px;
   }
