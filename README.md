@@ -143,7 +143,7 @@ The browser tests need Chromium for Playwright once: `npx playwright install chr
 
 Rebuild after editing and commit `dist/` with the source. The hosted site serves `dist/` as it is.
 
-The translation models (`dist/translate/models/`, 31 MB) are not committed. The build downloads them from Mozilla's public bucket of Firefox Translations models, checks each file against the SHA-256 hashes in `src/translation-models.js`, and keeps them in `node_modules/.cache/` so they are downloaded once. The GitHub Pages site is the build's output, so it serves them; a copy of the committed `dist/` alone translates with MyMemory only. The browser tests put them in place themselves. `node tools/translation-models.cjs` prints the list from Mozilla's registry. Mozilla's own download address for Firefox refuses other browsers, which is why the site serves the files.
+The translation models (`dist/translate/models/`, 31 MB) are not committed. The build downloads them from Mozilla's public bucket of Firefox Translations models, checks each file against the SHA-256 hashes in `src/translation-models.js`, and keeps them in `node_modules/.cache/` so they are downloaded once. The GitHub Pages site is the build's output, so it serves them. A copy of the committed `dist/` alone has no models to serve: there the download fails, and MyMemory still translates. The browser tests put them in place themselves. `node tools/translation-models.cjs` prints the list from Mozilla's registry. Mozilla's own download address for Firefox refuses other browsers, which is why the site serves the files.
 
 ### Source map
 
