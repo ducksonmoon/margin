@@ -13,6 +13,7 @@
   --accent: #365c49;
   --wash: #e8ede4;
   --highlight: #e8cf6390;
+  --link: #2f6b4f;
   /* Reading size of text pages; the reader scales it with zoom. */
   --font: 21px;
 }
@@ -25,6 +26,7 @@ body.night {
   --line: #414c41;
   --wash: #344034;
   --accent: #56765b;
+  --link: #a3c9aa;
 }
 
 /* ------------------------------------------------------------------ */
@@ -237,6 +239,19 @@ footer button {
   border-top: 1px solid var(--line);
 }
 
+#paper h4,
+#paper h5,
+#paper h6 {
+  font: 600 1em / 1.5 Georgia, serif;
+  margin: 24px 0 12px;
+}
+
+#paper h5,
+#paper h6 {
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
 #paper .chapter-number {
   color: var(--muted);
   font: 11px 'Segoe UI', sans-serif;
@@ -246,6 +261,117 @@ footer button {
 #paper .intro {
   color: var(--muted);
   font-size: 0.9em;
+}
+
+/* Book content from EPUBs: images, figures, lists, tables and links. */
+#paper a[href] {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+#paper img {
+  max-width: 100%;
+  max-height: 85vh;
+  width: auto;
+  height: auto;
+  vertical-align: middle;
+}
+
+/* An image alone in its block, such as an illustration or a cover. */
+#paper img.standalone {
+  display: block;
+  margin: 28px auto;
+}
+
+/* A pictured first letter, set as a drop cap two lines tall. */
+#paper img.initial {
+  float: left;
+  height: 3.3em;
+  margin: 0.35em 0.3em 0 0;
+}
+
+#paper figure {
+  margin: 32px 0;
+  text-align: center;
+}
+
+#paper figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.8em;
+  line-height: 1.6;
+}
+
+#paper ul,
+#paper ol {
+  margin: 0 0 24px;
+  padding-left: 1.6em;
+}
+
+#paper li {
+  margin-bottom: 6px;
+}
+
+#paper li > p,
+#paper blockquote > p:last-child,
+#paper td > p:last-child,
+#paper th > p:last-child {
+  margin-bottom: 0;
+}
+
+#paper dl {
+  margin: 0 0 24px;
+}
+
+#paper dt {
+  font-weight: 600;
+}
+
+#paper dd {
+  margin: 0 0 12px 1.6em;
+}
+
+#paper .table-scroll {
+  margin: 0 0 24px;
+  overflow-x: auto;
+}
+
+#paper table {
+  border-collapse: collapse;
+  font-size: 0.8em;
+  line-height: 1.5;
+}
+
+#paper caption {
+  padding-bottom: 8px;
+  color: var(--muted);
+}
+
+#paper th,
+#paper td {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+#paper th {
+  background: var(--wash);
+  font-weight: 600;
+}
+
+/* Keep footnote markers from stretching their line. */
+#paper sup,
+#paper sub {
+  line-height: 0;
+}
+
+/* An underline under a raised footnote number sits far below it. */
+#paper sup a[href],
+#paper a[href]:has(> sup:only-child) {
+  text-decoration: none;
 }
 
 /* PDF pages: a canvas with PDF.js's text layer on top. */
@@ -424,6 +550,18 @@ body.night #paper.pdf canvas {
   border-left: 3px solid #566d48;
   border-radius: 2px;
   font: 20px Georgia, serif;
+}
+
+.cover.has-image {
+  overflow: hidden;
+  background: var(--wash);
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .book strong {

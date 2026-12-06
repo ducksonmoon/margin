@@ -1,6 +1,6 @@
 {
   "name": "margin",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A quiet desktop book reader with highlights, notes, and in-place Persian translation.",
   "private": true,
   "type": "module",
@@ -19,6 +19,7 @@
     "pdfjs-dist": "^6.4.299"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1"
   }
 }
