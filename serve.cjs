@@ -18,6 +18,8 @@ const CONTENT_TYPES = {
   '.wasm': 'application/wasm',
   '.ttf': 'font/ttf',
   '.pdf': 'application/pdf',
+  '.epub': 'application/epub+zip',
+  '.jpg': 'image/jpeg',
 };
 
 /**

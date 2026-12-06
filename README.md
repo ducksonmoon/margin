@@ -25,6 +25,7 @@ Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served s
 ## Read
 
 - Open the library (☰) to add a PDF, EPUB, text, or Markdown file, or to remove a book.
+- Every library starts with two illustrated classics: *Alice's Adventures in Wonderland* and *Pride and Prejudice*. See [Starter books](#starter-books).
 - Double-click a word to translate it. Select a passage to highlight or translate it.
 - Highlight and Translate work on the same selection, in either order. Highlighting keeps the translation open, and also works while a translation is loading or unavailable. Click Highlighted again to remove the highlight.
 - Save translations to your vocabulary, and add your thoughts to highlights in the Notebook.
@@ -45,6 +46,19 @@ PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs nee
 EPUBs keep their images, cover, headings, emphasis, lists, tables, figures, and links. The table of contents, footnote references, and back links jump to the right page and place. Each chapter is a page; very long chapter files are split before a heading so page turns stay meaningful. Web links open in a new tab. Pages use Margin's typography, themes, and text size, not the publisher's stylesheet. Scripts, forms, embedded media, fonts, and remote images are left out, so a book never loads anything from the network. DRM-protected EPUBs are not supported.
 
 EPUBs imported before version 0.4 were saved as text only, and the original file was not kept. To see their images, import the file again. The new copy starts without the old copy's highlights.
+
+## Starter books
+
+`src/books/` holds two illustrated Project Gutenberg EPUBs, public domain in the USA, with a 90 × 126 cover thumbnail each. The build copies them to `dist/books/`.
+
+| Book | Gutenberg | Pages | Size |
+| --- | --- | --- | --- |
+| *Alice's Adventures in Wonderland*, Lewis Carroll | [#11](https://www.gutenberg.org/ebooks/11) | 15 | 0.2 MB |
+| *Pride and Prejudice*, Jane Austen, illustrated by Hugh Thomson | [#1342](https://www.gutenberg.org/ebooks/1342) | 78 | 25 MB |
+
+- Their records are added to the library at startup. The EPUB is downloaded and imported only the first time a book is opened, so a first visit stays light. After that it lives in IndexedDB like a book the reader added.
+- A starter book the reader removes is not added back. Existing libraries gain the starter books on their next visit.
+- The files are unmodified and keep the Project Gutenberg license inside. `src/starter-books.js` lists each book's title, author, and page count, which show before the first download. `test/starter-books.test.js` checks them against the files.
 
 ## Development
 
@@ -77,7 +91,8 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/import/cover.js` | The cover thumbnail shown in the library |
 | `src/storage.js` | IndexedDB and preferences |
 | `src/state.js` | Shared state, saving, and annotation change events |
-| `src/sample-book.js` | The starter book |
+| `src/sample-book.js` | The sample book |
+| `src/starter-books.js`, `src/books/` | The starter books and downloading them on first use |
 | `src/index.html`, `src/styles/` | The application shell and styles |
 
 ### Storage format
@@ -97,10 +112,11 @@ Unit tests cover EPUB, text, and Markdown import, notebook export, and the local
 - An illustrated EPUB: its cover in the library and on the first page, figures, inline images, a table, the table of contents, and footnote links in both directions. Highlights and scroll positions on pages with images survive a reload, and nothing is fetched from outside the app.
 - A text-only EPUB imported by the previous build still opens, with its highlight.
 - Two illustrated Project Gutenberg EPUBs: every image loaded, every internal link reached its target, and decorated first letters showed as drop caps.
+- Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 - Highlighting while translation is unavailable.
 
 ## Dependencies
 
-PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.
+PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The starter books come from Project Gutenberg (<https://www.gutenberg.org>). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.

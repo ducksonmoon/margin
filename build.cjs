@@ -1,7 +1,7 @@
 /**
- * Builds Margin into dist/: bundles src/ with esbuild and copies the PDF.js
- * worker and the resources it loads at runtime (character maps, standard
- * fonts and WebAssembly image decoders).
+ * Builds Margin into dist/: bundles src/ with esbuild, copies the starter
+ * books, and copies the PDF.js worker and the resources it loads at runtime
+ * (character maps, standard fonts and WebAssembly image decoders).
  *
  *   node build.cjs          build into dist/
  *   node build.cjs --check  bundle in memory only, to catch syntax and import errors
@@ -32,6 +32,7 @@ async function build() {
   }
 
   fs.copyFileSync(path.join(root, 'src/index.html'), path.join(dist, 'index.html'));
+  fs.cpSync(path.join(root, 'src/books'), path.join(dist, 'books'), { recursive: true });
 
   const pdfjs = path.dirname(require.resolve('pdfjs-dist/package.json'));
   fs.copyFileSync(path.join(pdfjs, 'build/pdf.worker.min.mjs'), path.join(dist, 'pdf.worker.min.mjs'));
