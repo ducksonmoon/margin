@@ -28,14 +28,21 @@ function libraryEntry(book) {
   const isSample = book.id === SAMPLE_BOOK_ID;
   const id = escapeHtml(book.id);
   const title = escapeHtml(book.title);
-  const kind = isSample ? 'STARTER BOOK' : escapeHtml(book.kind.toUpperCase());
+  const details = [
+    isSample ? 'STARTER BOOK' : escapeHtml(book.kind.toUpperCase()),
+    book.author ? escapeHtml(book.author) : '',
+    `${book.page} / ${book.total}`,
+  ].filter(Boolean).join(' · ');
+  const cover = book.cover
+    ? `<span class="cover has-image"><img src="${escapeHtml(book.cover)}" alt=""></span>`
+    : `<span class="cover">${isSample ? 'm' : '▤'}</span>`;
   const removeButton = isSample
     ? ''
     : `<button class="book-remove" data-remove="${id}" aria-label="Remove ${title}" title="Remove from library">✕</button>`;
   return `<div class="book ${book.id === state.book?.id ? 'selected' : ''}">
     <button class="book-open" data-open="${id}">
-      <span class="cover">${isSample ? 'm' : '▤'}</span>
-      <span><strong>${title}</strong><small>${kind} · ${book.page} / ${book.total}</small></span>
+      ${cover}
+      <span><strong>${title}</strong><small>${details}</small></span>
     </button>${removeButton}
   </div>`;
 }
@@ -59,9 +66,7 @@ async function importFile(file) {
     await addBook(book, content);
     state.books.push(book);
     await openBook(book.id);
-    toast(kind === 'epub'
-      ? 'EPUB imported in text mode. Images and complex layouts are not included.'
-      : 'Your book is ready. Your place will be saved.');
+    toast('Your book is ready. Your place will be saved.');
   } catch (error) {
     console.error(error);
     toast('Could not import this book. Use an unlocked PDF, unprotected EPUB, or text file.');

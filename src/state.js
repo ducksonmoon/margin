@@ -10,6 +10,8 @@ export const state = {
   book: null,
   /** HTML pages of the open book, when it is not a PDF. */
   pages: null,
+  /** Images of the open EPUB, as Blobs keyed by their path in the book. */
+  resources: {},
   /** PDF.js document of the open book, when it is a PDF. */
   pdf: null,
   /**

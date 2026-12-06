@@ -1,6 +1,7 @@
 /** Turns a file the reader picked into a library book. */
 
 import { countPdfPages } from '../pdf.js';
+import { coverThumbnail } from './cover.js';
 import { parseEpub } from './epub.js';
 import { textToPages } from './text.js';
 
@@ -13,7 +14,9 @@ export function fileExtension(filename) {
 
 /**
  * Reads a PDF, EPUB, text or Markdown file. Resolves with the new book's
- * record and its content, ready for storage.addBook.
+ * record and its content, ready for storage.addBook. Content is the file
+ * itself for PDFs, `{ pages, resources }` (HTML pages and their images) for
+ * EPUBs, and an array of HTML pages for text.
  */
 export async function createBookFromFile(file) {
   const kind = fileExtension(file.name);
@@ -36,11 +39,15 @@ export async function createBookFromFile(file) {
   } else if (kind === 'epub') {
     const epub = parseEpub(data);
     book.title = epub.title || book.title;
-    content = epub.pages;
+    if (epub.author) book.author = epub.author;
+    const cover = await coverThumbnail(epub.cover);
+    if (cover) book.cover = cover;
+    book.total = epub.pages.length;
+    content = { pages: epub.pages, resources: epub.resources };
   } else {
     content = textToPages(new TextDecoder().decode(data), { markdown: kind === 'md' });
+    book.total = content.length;
   }
-  if (kind !== 'pdf') book.total = content.length;
 
   return { book, content };
 }

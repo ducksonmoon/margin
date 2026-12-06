@@ -40,7 +40,11 @@ Books, reading positions, highlights, and vocabulary stay in this browser's Inde
 
 Only the selected text is sent to MyMemory for translation. Translation needs internet access and is subject to the provider's daily limits. Technical terms may need interpretation.
 
-PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs need OCR elsewhere before their text can be selected. Password-protected PDFs are not supported. EPUBs are imported as text: images and complex layouts are left out. Markdown shows headings, quotes, code blocks, lists, bold, and italics. Links show as plain text.
+PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs need OCR elsewhere before their text can be selected. Password-protected PDFs are not supported. Markdown shows headings, quotes, code blocks, lists, bold, and italics. Links show as plain text.
+
+EPUBs keep their images, cover, headings, emphasis, lists, tables, figures, and links. The table of contents, footnote references, and back links jump to the right page and place. Each chapter is a page; very long chapter files are split before a heading so page turns stay meaningful. Web links open in a new tab. Pages use Margin's typography, themes, and text size, not the publisher's stylesheet. Scripts, forms, embedded media, fonts, and remote images are left out, so a book never loads anything from the network. DRM-protected EPUBs are not supported.
+
+EPUBs imported before version 0.4 were saved as text only, and the original file was not kept. To see their images, import the file again. The new copy starts without the old copy's highlights.
 
 ## Development
 
@@ -69,6 +73,8 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/notebook.js` | The notebook drawer |
 | `src/notebook-markdown.js` | Notebook export to Markdown |
 | `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
+| `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
+| `src/import/cover.js` | The cover thumbnail shown in the library |
 | `src/storage.js` | IndexedDB and preferences |
 | `src/state.js` | Shared state, saving, and annotation change events |
 | `src/sample-book.js` | The starter book |
@@ -76,7 +82,7 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 
 ### Storage format
 
-The `margin-library` database (version 2) has two stores. `books` holds small records: title, page, scroll positions, zoom, highlights, and words. `files` holds each book's content, keyed by book id: the original file for PDFs, or rendered HTML pages for other formats. Version 1 kept content inside the records. Opening the app upgrades an existing library in place.
+The `margin-library` database (version 2) has two stores. `books` holds small records: title, page, scroll positions, zoom, highlights, and words. `files` holds each book's content, keyed by book id: the original file for PDFs, `{ pages, resources }` for EPUBs (HTML pages and their images as Blobs keyed by path), or an array of HTML pages for text and Markdown. EPUBs imported before version 0.4 are stored as a page array too. EPUB cover thumbnails are small JPEG data URLs in the book record. Version 1 kept content inside the records. Opening the app upgrades an existing library in place.
 
 Highlights are stored as character offsets into a page's text. Changing how an existing book renders, including the text of the sample book, would shift its highlights. New import rules only affect books imported afterwards.
 
@@ -84,10 +90,13 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover text and Markdown import, notebook export, and the local server's path handling. This version was also checked end to end in Chromium:
+Unit tests cover EPUB, text, and Markdown import, notebook export, and the local server's path handling. The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
 
 - Upgrading a version-1 library made by the previous build. Books, highlights, page and scroll positions were all kept.
 - PDF, EPUB, text, and Markdown import, and removing books.
+- An illustrated EPUB: its cover in the library and on the first page, figures, inline images, a table, the table of contents, and footnote links in both directions. Highlights and scroll positions on pages with images survive a reload, and nothing is fetched from outside the app.
+- A text-only EPUB imported by the previous build still opens, with its highlight.
+- Two illustrated Project Gutenberg EPUBs: every image loaded, every internal link reached its target, and decorated first letters showed as drop caps.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 - Highlighting while translation is unavailable.

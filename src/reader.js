@@ -24,6 +24,8 @@ let renderGeneration = 0;
 let pageLoading = false;
 /** The position the last render scrolled to, whose scroll event arrives a frame later. */
 let restoredScrollTop = null;
+/** Object URLs for the open book's images, created as pages need them. */
+const resourceUrls = new Map();
 
 const zoomOf = book => book.zoom ?? 1;
 
@@ -47,20 +49,46 @@ export async function openBook(id) {
   closeDrawers();
   closeTranslation();
   closePdf(state.pdf);
+  releaseResources();
   state.book = book;
-  state.pdf = book.kind === 'pdf' ? content : null;
-  state.pages = book.kind === 'pdf' ? null : content;
+  state.pdf = content.pdf ?? null;
+  state.pages = content.pages ?? null;
+  state.resources = content.resources ?? {};
   preferences.set('last', id);
   $('bookname').textContent = book.title;
   await renderPage();
 }
 
-/** A PDF.js document for PDFs; an array of HTML pages for everything else. */
+/** `{ pdf }` with a PDF.js document, or `{ pages, resources }` with HTML pages and their images. */
 async function loadBookContent(book) {
-  if (book.id === SAMPLE_BOOK_ID) return SAMPLE_PAGES;
+  if (book.id === SAMPLE_BOOK_ID) return { pages: SAMPLE_PAGES };
   const content = await loadContent(book.id);
   if (!content) throw new Error(`No stored content for book ${book.id}`);
-  return book.kind === 'pdf' ? loadPdf(content) : content;
+  if (book.kind === 'pdf') return { pdf: await loadPdf(content) };
+  // Text books, and EPUBs imported before images were supported, store only their pages.
+  return Array.isArray(content) ? { pages: content } : content;
+}
+
+function resourceUrl(path) {
+  if (!resourceUrls.has(path) && state.resources[path]) {
+    resourceUrls.set(path, URL.createObjectURL(state.resources[path]));
+  }
+  return resourceUrls.get(path);
+}
+
+function releaseResources() {
+  for (const url of resourceUrls.values()) URL.revokeObjectURL(url);
+  resourceUrls.clear();
+}
+
+/** Attaches the page's images and waits until they are drawn, so its height is final. */
+async function loadImages(paper) {
+  const images = [...paper.querySelectorAll('img[data-resource]')];
+  for (const image of images) {
+    const url = resourceUrl(image.dataset.resource);
+    if (url) image.src = url;
+  }
+  await Promise.allSettled(images.map(image => image.decode()));
 }
 
 /** Renders the open book's current page and restores its highlights and scroll position. */
@@ -93,6 +121,8 @@ export async function renderPage() {
       paper.style.height = '';
       paper.style.setProperty('--font', `${BASE_FONT_PX * zoomOf(book)}px`);
       paper.innerHTML = state.pages[book.page - 1];
+      // The saved scroll position is only right once images take their space.
+      await loadImages(paper);
     }
     if (isStale()) return;
     paintHighlights();
@@ -137,6 +167,27 @@ export async function goToPage(page) {
   // Show the page first: a failed save must not stop the reader turning pages.
   await renderPage();
   persist(book);
+}
+
+/**
+ * Follows a link within an EPUB: the table of contents, a footnote or its
+ * back link. It lands on the element linked to, or else at the top of its
+ * page rather than where the reader last left that page.
+ */
+async function followLink(event) {
+  const link = event.target.closest('a[data-link-page]');
+  if (!link) return;
+  event.preventDefault();
+  const book = state.book;
+  const page = Number(link.dataset.linkPage);
+  if (page !== book.page) await goToPage(page);
+  if (state.book !== book || book.page !== page) return;
+
+  const anchor = link.dataset.linkAnchor;
+  const target = anchor && [...$('paper').querySelectorAll('[data-anchor]')]
+    .find(element => element.dataset.anchor === anchor);
+  if (target) target.scrollIntoView({ block: 'start' });
+  else $('scroller').scrollTop = 0;
 }
 
 export function changeZoom(direction) {
@@ -192,6 +243,7 @@ export function initReader() {
   $('pagenum').onchange = event => goToPage(Number(event.target.value));
   $('smaller').onclick = () => changeZoom(-1);
   $('larger').onclick = () => changeZoom(1);
+  $('paper').addEventListener('click', followLink);
   $('scroller').addEventListener('scroll', handleScroll);
   window.addEventListener('resize', handleResize);
 }
