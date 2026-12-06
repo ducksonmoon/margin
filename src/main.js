@@ -11,6 +11,7 @@
  *   backup.js             the library backup file: writing, reading, merging
  *   notebook.js           the notebook drawer: highlights, thoughts, words
  *   storage.js            IndexedDB and preferences
+ *   offline.js            the service worker (sw.js), updates, installing the app
  */
 
 import './styles/reader.css';
@@ -19,6 +20,7 @@ import { closeDrawers, initDrawers, isDrawerOpen } from './drawers.js';
 import { paintHighlights } from './highlights.js';
 import { initLibrary, openLibrary, sortBooks } from './library.js';
 import { initNotebook, openNotebook, renderNotebook } from './notebook.js';
+import { initOffline } from './offline.js';
 import { initReadAloud, toggleReading } from './read-aloud.js';
 import { goToPage, initReader, openBook } from './reader.js';
 import { createSampleBook, SAMPLE_BOOK_ID } from './sample-book.js';
@@ -42,6 +44,8 @@ function applyTheme(theme) {
   const night = theme === 'night';
   document.body.classList.toggle('night', night);
   $('theme').querySelector('span').textContent = night ? 'Night' : 'Paper';
+  // The browser's bar, or the phone's status bar in the installed app, matches the header.
+  document.querySelector('meta[name="theme-color"]').content = night ? '#29312b' : '#fffef9';
 }
 
 function toggleTheme() {
@@ -125,6 +129,8 @@ async function start() {
   }
   const lastOpened = preferences.get('last');
   await openBook(state.books.some(book => book.id === lastOpened) ? lastOpened : SAMPLE_BOOK_ID);
+  // After the book is up, so saving the app for offline use never slows the first page.
+  initOffline();
 }
 
 start();

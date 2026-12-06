@@ -1,5 +1,6 @@
 # Tests every pull request (unit tests and the browser tests), and publishes
-# main to GitHub Pages once both pass.
+# main to GitHub Pages once both pass. The published site is the build job's
+# dist/, which includes the translation models the build downloads.
 #
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Test and deploy
@@ -31,6 +32,13 @@ jobs:
 
       - run: npm ci
       - run: npm test
+
+      # The build downloads Mozilla's translation models once; they are not committed.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/margin-translation-models
+          key: translation-models-${{ hashFiles('src/translation-models.js') }}
+
       - run: npm run build
 
       # dist/ is committed for the other hosted copy, so it must match the source.
@@ -67,6 +75,12 @@ jobs:
         with:
           path: node_modules/.cache/margin-e2e/voices
           key: piper-voices-${{ hashFiles('src/natural-voices.js') }}
+
+      # The translation tests use Mozilla's real models, which the test setup puts into dist/.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/margin-translation-models
+          key: translation-models-${{ hashFiles('src/translation-models.js') }}
 
       # The app as committed in dist/, which the build job checks against the source.
       - run: npx playwright test

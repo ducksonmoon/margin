@@ -10,6 +10,7 @@ import {
 import { $, downloadFile, escapeHtml, toast } from './dom.js';
 import { openDrawer } from './drawers.js';
 import { createBookFromFile, fileExtension, MAX_BOOK_BYTES, SUPPORTED_EXTENSIONS } from './import/index.js';
+import { worksOffline } from './offline.js';
 import { openBook, renderPage } from './reader.js';
 import { SAMPLE_BOOK_ID } from './sample-book.js';
 import { rememberRemoved, STARTER_BOOKS } from './starter-books.js';
@@ -114,9 +115,10 @@ async function removeBook(id) {
 async function showStorageStatus() {
   const { kept, bytes } = await storageStatus();
   const size = bytes ? ` (${formatBytes(bytes)})` : '';
+  const offline = worksOffline() ? ', works offline' : '';
   const where = kept
-    ? `Kept in this browser${size}.`
-    : `Saved in this browser${size}. Browsers can clear site data, so keep a backup.`;
+    ? `Kept in this browser${size}${offline}.`
+    : `Saved in this browser${size}${offline}. Browsers can clear site data, so keep a backup.`;
   $('storageStatus').textContent = `${where} Last backup: ${lastBackupText(Number(preferences.get('last-backup')))}.`;
 }
 

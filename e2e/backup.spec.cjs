@@ -182,7 +182,9 @@ test('a library is backed up in one browser and restored in another', async ({ b
   await openFromLibrary(page, 'An Illustrated Garden');
   await page.waitForFunction(() => document.querySelector('#paper figure img')?.naturalWidth > 0);
   check('the EPUB opens on its page, with its images', await page.inputValue('#pagenum') === '3');
-  check('the EPUB highlight is painted', await highlightCount(page) === 1);
+  // Highlights are painted once the images are decoded, which can finish after they report their size.
+  await page.waitForFunction(() => CSS.highlights.get('kept')?.size > 0, null, { timeout: 10000 }).catch(() => {});
+  check('the EPUB highlight is painted', await highlightCount(page) === 1, `${await highlightCount(page)} highlights`);
 
   await openFromLibrary(page, 'test-book');
   await page.waitForFunction(() => document.querySelector('#paper .textLayer')?.textContent.includes('page 2'));

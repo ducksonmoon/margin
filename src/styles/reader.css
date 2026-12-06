@@ -779,6 +779,28 @@ body.night #paper.pdf canvas {
   color: var(--muted);
 }
 
+.offer .message {
+  margin: 0 0 12px;
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.offer-actions button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.offer-actions .primary {
+  width: auto;
+  margin: 0;
+  border-color: var(--accent);
+}
+
 .selection-actions {
   display: flex;
   flex-wrap: wrap;
@@ -830,6 +852,10 @@ details small {
   border: 1px solid var(--line);
   border-radius: 4px;
   font-size: 11px;
+}
+
+.langrow #service {
+  width: 100%;
 }
 
 /* ------------------------------------------------------------------ */
@@ -958,6 +984,42 @@ body.listening.voice-status #toast {
 
 #toast.visible {
   opacity: 1;
+}
+
+/* Stays until the reader reloads into the new version; an open drawer covers it. */
+#updateBar {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 90vw;
+  padding: 6px 6px 6px 16px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+#updateBar[hidden] {
+  display: none;
+}
+
+#updateBar button {
+  flex-shrink: 0;
+  background: var(--accent);
+  color: white;
+}
+
+.install {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1090,8 +1152,11 @@ body.listening.voice-status #toast {
   }
 
   .selection-actions button,
+  .offer-actions button,
   .tabs button,
   .backup button,
+  .install,
+  #updateBar button,
   #export {
     min-height: 44px;
   }

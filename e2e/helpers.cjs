@@ -58,13 +58,28 @@ async function origin() {
   };
 }
 
-/** Answers MyMemory translation requests with `translation`, so tests need no network. */
-async function fakeTranslation(context, translation = 'خوش‌اقبالی') {
-  await context.route(/^https:\/\/api\.mymemory\.translated\.net\//, route => route.fulfill({
-    contentType: 'application/json',
-    headers: { 'access-control-allow-origin': '*' },
-    body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: translation }, matches: [] }),
-  }));
+/**
+ * Answers MyMemory translation requests with `translation`, so tests need no
+ * network, and records each request's URL in the array it returns. Unless
+ * `chooseOnline` is false, the reader starts with MyMemory chosen as the
+ * service, so the offer to translate on the device does not appear.
+ */
+async function fakeTranslation(context, translation = 'خوش‌اقبالی', { chooseOnline = true } = {}) {
+  const requests = [];
+  if (chooseOnline) {
+    await context.addInitScript(() => {
+      if (!localStorage.getItem('margin-translation-service')) localStorage.setItem('margin-translation-service', 'online');
+    });
+  }
+  await context.route(/^https:\/\/api\.mymemory\.translated\.net\//, route => {
+    requests.push(route.request().url());
+    return route.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: translation }, matches: [] }),
+    });
+  });
+  return requests;
 }
 
 /**
