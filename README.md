@@ -105,7 +105,11 @@ Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models
 | `npm start` | Serves `dist/` on loopback |
 | `npm run dev` | Builds, then serves |
 | `npm test` | Runs the unit tests in `test/` |
-| `npm run check` | Bundles in memory, checks syntax, and runs the tests |
+| `npm run test:browser` | Runs the browser tests in `e2e/` against `dist/`, in Chromium |
+| `npm run test:voices` | Runs the natural-voice browser tests, which download the real voice models once |
+| `npm run check` | Bundles in memory, checks syntax, and runs the unit tests |
+
+The browser tests need Chromium for Playwright once: `npx playwright install chromium`. They make their own fixture files, and take the original build from git to test upgrading a library it made. Downloaded voice models are kept in `node_modules/.cache/margin-e2e/`.
 
 Rebuild after editing and commit `dist/` with the source. The hosted site serves `dist/` as it is.
 
@@ -149,20 +153,22 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text, phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
+Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text, phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles.
+
+The browser tests in `e2e/` run in Chromium on every pull request, and the site is published only when they pass. They check:
 
 - Upgrading a version-1 library made by the previous build. Books, highlights, page and scroll positions were all kept.
 - PDF, EPUB, text, and Markdown import, and removing books.
 - An illustrated EPUB: its cover in the library and on the first page, figures, inline images, a table, the table of contents, and footnote links in both directions. Highlights and scroll positions on pages with images survive a reload, and nothing is fetched from outside the app.
 - A text-only EPUB imported by the previous build still opens, with its highlight.
-- Two illustrated Project Gutenberg EPUBs: every image loaded, every internal link reached its target, and decorated first letters showed as drop caps.
 - Read aloud, with a scripted speech engine: reading from the top of the view or from a selection, the most natural voice, pause and resume, speed and voice changes, page turns, scrolling with the text, the end of the book, PDF text, and footnote numbers skipped. With Chromium's real engine and no voices installed, the player asks for a natural voice; it fits a 340-pixel-wide phone screen.
-- Natural voices, with the real voice models: choosing one downloads it with progress and then reads with it, highlighting each sentence as it plays; the next sentence is ready when one ends; pause and resume replay at once; a faster speed is spoken faster; after a reload the voice is remembered and loads from the browser without a second download; a downloaded natural voice beats a robotic device voice; a Persian book with no device voice asks for a natural voice and Amir reads it; a failed download says so and can be retried; each language keeps its own voice. A speech recognizer (Whisper) transcribed Kristin and Cori word for word.
+- Natural voices, with the real voice models: choosing one downloads it with progress and then reads with it, highlighting each sentence as it plays; the next sentence is ready when one ends; pause and resume replay at once; a faster speed is spoken faster; after a reload the voice is remembered and loads from the browser without a second download; a downloaded natural voice beats a robotic device voice; a Persian book with no device voice asks for a natural voice and Amir reads it; a failed download says so and can be retried; each language keeps its own voice.
 - Phones, emulated in Chromium (iPhone 13, Pixel 7, and 360- and 320-pixel screens): a natural voice downloads and reads with no wait between sentences; text selected by a long press and its handles shows the toolbar, and Highlight and Translate work from it; every control is at least 44 pixels tall and on screen; form fields are 16 pixels, so iPhone Safari does not zoom in when one is tapped; and a tapped button does not stay lit. Real iPhone and Android audio was not tested here.
 - Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
-- Highlighting while translation is unavailable.
+
+Checked once by hand: two illustrated Project Gutenberg EPUBs (every image loaded, every internal link reached its target, decorated first letters showed as drop caps); a speech recognizer (Whisper) transcribed Kristin and Cori word for word; and highlighting works while translation is unavailable.
 
 ## Dependencies
 
