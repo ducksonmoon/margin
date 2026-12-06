@@ -6,6 +6,10 @@
   <meta name="description" content="A quiet book reader with highlights, notes, and in-place translation.">
   <title>Margin — reader</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23365c49'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='20' fill='%23fcf7e7' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#fffef9">
+  <meta name="apple-mobile-web-app-title" content="Margin">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -50,6 +54,8 @@
       <button id="restore" title="Add the books and notes from a backup file">↑ Restore</button>
     </div>
     <input id="restoreFile" type="file" accept=".zip,application/zip" hidden>
+    <button id="install" class="install" hidden>Install Margin as an app</button>
+    <p id="installHint" class="storagehint" hidden>To install Margin, tap Share, then Add to Home Screen. It opens like an app, works offline, and Safari keeps your library.</p>
     <small class="storagehint"><span id="storageStatus">Saved in this browser.</span> PDF, EPUB, text, and Markdown up to 100 MB.</small>
   </aside>
 
@@ -114,6 +120,7 @@
   </div>
 
   <div id="toast" role="status"></div>
+  <div id="updateBar" role="status" hidden>A new version of Margin is ready. <button id="updateNow">Reload</button></div>
 
   <script src="app.js" type="module"></script>
 </body>

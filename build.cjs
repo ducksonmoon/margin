@@ -3,12 +3,15 @@
  * books, and copies the PDF.js worker and the resources it loads at runtime
  * (character maps, standard fonts and WebAssembly image decoders). The
  * natural voices' worker goes into dist/voice/, with the ONNX Runtime and
- * eSpeak NG files it loads.
+ * eSpeak NG files it loads. Last comes the service worker, which lists every
+ * file written with a hash of its content, so the app works offline and a
+ * new version only downloads what changed.
  *
  *   node build.cjs          build into dist/
  *   node build.cjs --check  bundle in memory only, to catch syntax and import errors
  */
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
@@ -83,6 +86,45 @@ async function buildVoiceWorker() {
   fs.copyFileSync(path.join(root, 'src/licenses/GPL-3.0.txt'), path.join(voice, 'GPL-3.0.txt'));
 }
 
+/** Files that make up the app itself, saved for offline use on the first visit. The rest are saved when first used. */
+const SHELL = [/^index\.html$/, /^app\.(js|css)$/, /^pdf\.worker\.min\.mjs$/, /^manifest\.webmanifest$/, /^icons\//, /^books\/.*\.jpg$/];
+
+/** Every file under `directory`, as paths relative to it with forward slashes, in a stable order. */
+function listFiles(directory, prefix = '') {
+  return fs.readdirSync(directory, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap(entry => (entry.isDirectory()
+      ? listFiles(path.join(directory, entry.name), `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`]));
+}
+
+const shortHash = data => crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
+
+/**
+ * Builds the service worker (src/sw.js) with the list of files it serves:
+ * `FILES` maps each path in dist/ to a hash of its content, `SHELL` names the
+ * ones saved on install, and `VERSION` changes whenever any file does.
+ */
+async function buildServiceWorker() {
+  const files = {};
+  if (!checkOnly) {
+    for (const file of listFiles(dist)) {
+      if (file !== 'sw.js') files[file] = shortHash(fs.readFileSync(path.join(dist, file)));
+    }
+  }
+  const shell = Object.keys(files).filter(file => SHELL.some(pattern => pattern.test(file)));
+  const version = shortHash(Object.entries(files).map(([file, hash]) => `${file} ${hash}`).join('\n'));
+  await esbuild.build({
+    entryPoints: [path.join(root, 'src/sw.js')],
+    bundle: true,
+    format: 'iife',
+    outfile: path.join(dist, 'sw.js'),
+    define: { FILES: JSON.stringify(files), SHELL: JSON.stringify(shell), VERSION: JSON.stringify(version) },
+    write: !checkOnly,
+    logLevel: 'warning',
+  });
+}
+
 async function build() {
   await esbuild.build({
     entryPoints: [path.join(root, 'src/main.js')],
@@ -96,11 +138,14 @@ async function build() {
   });
   await buildVoiceWorker();
   if (checkOnly) {
+    await buildServiceWorker();
     console.log('Margin bundles without errors.');
     return;
   }
 
   fs.copyFileSync(path.join(root, 'src/index.html'), path.join(dist, 'index.html'));
+  fs.copyFileSync(path.join(root, 'src/manifest.webmanifest'), path.join(dist, 'manifest.webmanifest'));
+  fs.cpSync(path.join(root, 'src/icons'), path.join(dist, 'icons'), { recursive: true });
   fs.cpSync(path.join(root, 'src/books'), path.join(dist, 'books'), { recursive: true });
 
   const pdfjs = path.dirname(require.resolve('pdfjs-dist/package.json'));
@@ -110,6 +155,7 @@ async function build() {
   }
   fs.copyFileSync(path.join(pdfjs, 'LICENSE'), path.join(dist, 'PDFJS-LICENSE.txt'));
 
+  await buildServiceWorker();
   console.log('Built Margin into dist/');
 }
 

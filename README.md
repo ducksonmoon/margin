@@ -35,6 +35,7 @@ Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served s
 - Press F for focus mode. Escape closes the translation or a drawer first, then leaves focus mode.
 - Export the current book's notebook as Markdown.
 - Back up the whole library to one file from the library, and restore it in any browser. See [Backups](#backups).
+- After one visit Margin opens and reads without a connection, and it can be installed as an app. See [Offline and installing](#offline-and-installing).
 
 The library and notebook are temporary drawers. The translation appears next to the selected word. It never leaves focus mode or moves the page.
 
@@ -62,6 +63,15 @@ Browsers can clear a site's data: when you clear browsing data, when the device 
 - The zip is easy to look through. PDFs are in it as the files you added, and `margin-library.json` lists every book with its notes.
 - A backup is checked before anything is stored. Unusable records are skipped, and pages may hold only what Margin's importers write, so a file from someone else cannot run scripts or load anything from the network.
 - Once there is something worth keeping (a book added, a highlight, a saved word), Margin asks the browser to keep the library even when space runs low. Chrome and Safari decide on their own; Firefox asks you. The library says whether the browser agreed, about how much space Margin uses, and when you last backed up.
+
+## Offline and installing
+
+After the first visit Margin opens and works without a connection: reading, importing, highlighting, notes, backups, and reading aloud with a voice already downloaded. Translation with MyMemory needs the internet.
+
+- The app itself, about 2.5 MB, is saved on the first visit, after the first page is up. Larger parts are saved the first time they are used: PDF.js's fonts and character maps, the natural-voice engine, and the starter books.
+- A new version downloads in the background, fetching only the files that changed. "A new version of Margin is ready" then offers to reload; the open page keeps its version until then. Nothing is lost by reloading, since everything is saved as it changes.
+- Chrome, Edge, and Android offer **Install Margin as an app** in the library when the browser allows it. On iPhone and iPad, tap Share, then Add to Home Screen. Installed, Margin opens in its own window, and Safari no longer clears its data after seven days without a visit.
+- The service worker (`dist/sw.js`) is written by the build, listing every file with a hash of its content. It only answers requests for Margin's own files and leaves translation, voice downloads, and their caches alone.
 
 ## Read aloud
 
@@ -151,6 +161,8 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
 | `src/import/cover.js` | The cover thumbnail shown in the library |
 | `src/storage.js` | IndexedDB and preferences |
+| `src/offline.js`, `src/sw.js` | Installing the app, offering updates, and the service worker that keeps it offline |
+| `src/manifest.webmanifest`, `src/icons/` | The app's manifest and icons (`node tools/make-icons.cjs` redraws them) |
 | `src/state.js` | Shared state, saving, and annotation change events |
 | `src/sample-book.js` | The sample book |
 | `src/starter-books.js`, `src/books/` | The starter books and downloading them on first use |
@@ -181,6 +193,7 @@ The browser tests in `e2e/` run in Chromium on every pull request, and the site 
 - Phones, emulated in Chromium (iPhone 13, Pixel 7, and 360- and 320-pixel screens): a natural voice downloads and reads with no wait between sentences; text selected by a long press and its handles shows the toolbar, and Highlight and Translate work from it; every control is at least 44 pixels tall and on screen; form fields are 16 pixels, so iPhone Safari does not zoom in when one is tapped; and a tapped button does not stay lit. Real iPhone and Android audio was not tested here.
 - Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Backups: a library with a PDF, an illustrated EPUB, a text book, a starter book, and the sample book, with highlights, a saved word, and places, is backed up in one browser and restored in a fresh one. Every highlight, word, place, and image comes back, and the starter book downloads again. Restoring twice adds nothing, and other files are refused. The browser is asked to keep the library after the first highlight, never on a first visit.
+- Offline: after one visit the app reloads without a connection on the book that was open, and a PDF and an EPUB import and render offline. A new version is offered, downloads only the file that changed, keeps the open page on its version until Reload, then takes over and clears the old files. Chrome finds nothing stopping an install, and every icon has its stated size.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 
