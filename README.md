@@ -14,6 +14,14 @@ npm start
 
 Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served straight away with `npm start`. Set `PORT` or `HOST` to serve elsewhere.
 
+## GitHub Pages
+
+`.github/workflows/pages.yml` tests every pull request. On `main` it also publishes `dist/` to <https://ducksonmoon.github.io/margin/>. To turn it on once, go to **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+
+- A Pages site is public, even when the repository is private. Private repositories need a paid GitHub plan to use Pages. Only the built app is published, not the source.
+- Every project site under `ducksonmoon.github.io` shares one browser origin, and with it one IndexedDB and localStorage. The library's names start with `margin` so other sites don't collide with it. Any script on those sites could still read it.
+- The app loads its files with relative paths, so it works from a subfolder like `/margin/` as well as from a domain root.
+
 ## Read
 
 - Open the library (☰) to add a PDF, EPUB, text, or Markdown file, or to remove a book.
@@ -72,7 +80,7 @@ The `margin-library` database (version 2) has two stores. `books` holds small re
 
 Highlights are stored as character offsets into a page's text. Changing how an existing book renders, including the text of the sample book, would shift its highlights. New import rules only affect books imported afterwards.
 
-`.openai/hosting.json` identifies the existing private Sites deployment. Pushing to GitHub does not publish changes to that deployment.
+`.openai/hosting.json` identifies the existing private Sites deployment. Pushing to GitHub does not publish changes to that deployment; only the GitHub Pages copy updates on its own.
 
 ## Verification
 
