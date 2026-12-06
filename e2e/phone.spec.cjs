@@ -145,7 +145,7 @@ test('the selection toolbar, translation popup and drawers fit a 360 px phone', 
   // The popup moves into place when the details open (one frame later).
   await page.waitForFunction(() => document.getElementById('translation').getBoundingClientRect().bottom <= innerHeight, null, { timeout: 2000 }).catch(() => {});
   const popup = await controls(page, '#translation');
-  const popupSmall = popup.filter(c => c.h < (/^(source|target|summary)$/.test(c.id || c.tag) ? 36 : 44));
+  const popupSmall = popup.filter(c => c.h < (c.tag === 'summary' ? 36 : 44));
   check('translation popup controls are large enough', popupSmall.length === 0, describe(popupSmall));
   const languages = popup.filter(c => c.tag === 'select');
   check('the language menus do not make iPhone zoom', languages.length === 2 && languages.every(c => c.font >= 16), JSON.stringify(languages));

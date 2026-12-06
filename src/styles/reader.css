@@ -1050,7 +1050,9 @@ body.listening.voice-status #toast {
     min-height: 36px;
   }
 
+  /* A set height, so the menus do not shrink with the system's font. */
   .langrow select {
+    min-height: 44px;
     font-size: 16px;
   }
 
