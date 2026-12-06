@@ -36,15 +36,15 @@ export function renderNotebook() {
 
 function highlightEntry(note) {
   return `<div class="note">
-    <blockquote>${escapeHtml(note.text)}</blockquote>
-    <textarea aria-label="Your thought about this highlight" placeholder="In your own words…" data-note="${escapeHtml(note.id)}">${escapeHtml(note.note ?? '')}</textarea>
+    <blockquote dir="auto">${escapeHtml(note.text)}</blockquote>
+    <textarea dir="auto" aria-label="Your thought about this highlight" placeholder="In your own words…" data-note="${escapeHtml(note.id)}">${escapeHtml(note.note ?? '')}</textarea>
     ${entryActions(note, 'highlight')}
   </div>`;
 }
 
 function wordEntry(word) {
   return `<div class="note">
-    <blockquote>${escapeHtml(word.text)}</blockquote>
+    <blockquote dir="auto">${escapeHtml(word.text)}</blockquote>
     <p dir="auto">${escapeHtml(word.meaning)}</p>
     ${entryActions(word, 'word')}
   </div>`;

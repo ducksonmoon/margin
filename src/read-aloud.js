@@ -13,6 +13,7 @@
  * speed are remembered.
  */
 
+import { guessLanguage } from './direction.js';
 import { $, toast } from './dom.js';
 import { textRoot } from './highlights.js';
 import {
@@ -94,13 +95,16 @@ function chosenRate() {
   return RATES.includes(rate) ? rate : 1;
 }
 
-/** The book's language from its metadata, or a guess from the page's script. */
+/**
+ * The language the book is shown in (see direction.js), or for a PDF a
+ * guess from the page's script: Persian, Arabic, Urdu or Hebrew, else the
+ * page's own language.
+ */
 function bookLanguage() {
-  if (state.book.language) return state.book.language;
-  const text = textRoot().textContent.slice(0, 3000);
-  const arabicScript = text.match(/[؀-ۿ]/g)?.length ?? 0;
-  const latin = text.match(/[A-Za-z]/g)?.length ?? 0;
-  return arabicScript > latin ? 'fa' : document.documentElement.lang || 'en';
+  return state.lang
+    || guessLanguage(textRoot().textContent.slice(0, 3000))
+    || document.documentElement.lang
+    || 'en';
 }
 
 // ------------------------------------------------------------------

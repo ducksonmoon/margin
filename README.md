@@ -46,6 +46,8 @@ PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs nee
 
 EPUBs keep their images, cover, headings, emphasis, lists, tables, figures, and links. The table of contents, footnote references, and back links jump to the right page and place. Each chapter is a page; very long chapter files are split before a heading so page turns stay meaningful. Web links open in a new tab. Pages use Margin's typography, themes, and text size, not the publisher's stylesheet. Scripts, forms, embedded media, fonts, and remote images are left out, so a book never loads anything from the network. DRM-protected EPUBs are not supported.
 
+Books in Persian, Arabic, Hebrew, Urdu, and other right-to-left scripts read right to left. The direction comes from the book's text, so text and Markdown files need nothing declared. When the text is evenly mixed, an EPUB's declared direction and language decide. A paragraph that runs the other way, like an English quotation in a Persian book, gets its own direction. PDFs keep the layout PDF.js gives them.
+
 EPUBs imported before version 0.4 were saved as text only, and the original file was not kept. To see their images, import the file again. The new copy starts without the old copy's highlights.
 
 ## Read aloud
@@ -58,7 +60,7 @@ Listen reads the open book aloud, sentence by sentence, with the device's own vo
 - It picks the most natural voice the device has for the book's language. That is a neural "Natural" voice in Edge, a Google voice in Chrome, or a Premium, Enhanced, or Siri voice on Apple devices. Download those in the system's speech settings for the best result.
 - Where the device's voices sound robotic or it has none for the book's language (Linux browsers often have none, and most devices have no Persian voice), choose a natural voice under Voice. See [Natural voices](#natural-voices).
 - Abbreviations such as "Mr." and initials do not break a sentence, footnote numbers are skipped, and long sentences are split at a comma so network voices do not cut out.
-- The book's language comes from EPUB metadata, or from the page's script for other files (Persian or English).
+- The book's language comes from EPUB metadata, or from the text's script for other files (Persian, Arabic, Urdu, or Hebrew, else English). An EPUB whose text is clearly in another script than its metadata says, such as a Persian book labelled English, is read in the language of its text.
 
 Speech costs nothing. Natural voices make their audio in the browser, so the text never leaves it. Edge and Chrome may send the text to Microsoft's or Google's speech service for their online voices.
 

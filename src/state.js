@@ -15,9 +15,18 @@ export const state = {
   /** PDF.js document of the open book, when it is a PDF. */
   pdf: null,
   /**
+   * The language and direction the open book's pages are shown in (see
+   * direction.js): what the book declares, unless its text clearly says
+   * otherwise. `lang` is null when unknown; both are null for PDFs, whose
+   * text layer PDF.js lays out itself.
+   */
+  lang: null,
+  dir: null,
+  /**
    * The passage the reader has selected:
    * `{ bookId, page, start, end, text, rect }`, where start and end are
-   * character offsets in the page's text and rect is its screen position.
+   * character offsets in the page's text and rect is its screen position,
+   * with the direction of the text where it starts.
    */
   selection: null,
 };

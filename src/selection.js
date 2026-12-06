@@ -62,23 +62,27 @@ function captureSelection() {
   }
 
   const box = range.getBoundingClientRect();
+  const start = range.startContainer;
+  const { direction } = getComputedStyle(start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement);
   state.selection = {
     bookId: state.book.id,
     page: state.book.page,
     ...textOffsets(range, root),
     text: text.trim(),
-    rect: { left: box.left, top: box.top, bottom: box.bottom },
+    rect: { left: box.left, right: box.right, top: box.top, bottom: box.bottom, direction },
   };
   refreshHighlightButtons();
-  showToolbar(box);
+  showToolbar(state.selection.rect);
   return true;
 }
 
-function showToolbar(box) {
+/** Shows the toolbar above the selection, lined up with where it starts: its left edge, or its right one in right-to-left text. */
+function showToolbar(rect) {
   const bar = $('selectionbar');
   bar.hidden = false;
-  const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, box.left);
-  const top = Math.min(innerHeight - bar.offsetHeight - TOOLBAR_MARGIN, box.top - bar.offsetHeight - TOOLBAR_MARGIN);
+  const start = rect.direction === 'rtl' ? rect.right - bar.offsetWidth : rect.left;
+  const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, start);
+  const top = Math.min(innerHeight - bar.offsetHeight - TOOLBAR_MARGIN, rect.top - bar.offsetHeight - TOOLBAR_MARGIN);
   bar.style.left = `${Math.max(TOOLBAR_MARGIN, left)}px`;
   bar.style.top = `${Math.max(TOOLBAR_MARGIN, top)}px`;
 }
