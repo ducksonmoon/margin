@@ -28,7 +28,7 @@ import {
 import { NATURAL_PREFIX, chooseVoice, formatSize, naturalVoicesFor } from './natural-voices.js';
 import { goToPage, onPageRendered } from './reader.js';
 import { baseLanguage, readableSentences, soundsNatural, voicesFor } from './read-aloud-text.js';
-import { closeSelection } from './selection.js';
+import { closeSelection, isSelectionActive } from './selection.js';
 import { state } from './state.js';
 import { preferences } from './storage.js';
 
@@ -329,7 +329,10 @@ function nextPage() {
   goToPage(book.page + 1);
 }
 
-/** Highlights a sentence and scrolls it into view if it is not. */
+/**
+ * Highlights a sentence and scrolls it into view if it is not, unless the
+ * reader is selecting or translating: the page then stays under their finger.
+ */
 function showSentence(index, { scroll = true } = {}) {
   const sentence = session.sentences[index];
   if (!CSS.highlights) return;
@@ -338,7 +341,7 @@ function showSentence(index, { scroll = true } = {}) {
     return;
   }
   CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(sentence.range));
-  if (!scroll) return;
+  if (!scroll || isSelectionActive()) return;
   const scroller = $('scroller');
   const view = scroller.getBoundingClientRect();
   const box = sentence.range.getBoundingClientRect();

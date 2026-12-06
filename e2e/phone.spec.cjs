@@ -5,11 +5,29 @@ const { check, origin, fakeTranslation, DIST } = require('./helpers.cjs');
 
 const PHONES = { 'iPhone 13': devices['iPhone 13'], 'Pixel 7': devices['Pixel 7'], 'Galaxy S8 (360 px)': devices['Galaxy S8'], 'iPhone SE (320 px)': devices['iPhone SE'] };
 
-/** One device voice, so the player opens at once. */
+/**
+ * One device voice, so the player opens at once. It speaks one sentence at a
+ * time, as a real engine does, and a sentence lasts until the test calls
+ * finishSentence().
+ */
 const DEVICE_SPEECH = () => {
   const voices = [{ name: 'Samantha', lang: 'en-US', voiceURI: 'samantha', localService: true, default: true }];
   class Utterance { constructor(text) { Object.assign(this, { text, lang: '', rate: 1, voice: null }); } }
-  const synth = { getVoices: () => voices, speak(u) { setTimeout(() => u.onstart?.({}), 0); }, cancel() {}, pause() {}, resume() {}, addEventListener() {} };
+  const queue = [];
+  const start = () => setTimeout(() => queue[0]?.onstart?.({}), 0);
+  const synth = {
+    getVoices: () => voices,
+    speak(utterance) {
+      queue.push(utterance);
+      if (queue.length === 1) start();
+    },
+    cancel() { queue.length = 0; },
+    pause() {}, resume() {}, addEventListener() {},
+  };
+  window.finishSentence = () => {
+    queue.shift()?.onend?.({});
+    start();
+  };
   Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
   window.SpeechSynthesisUtterance = Utterance;
 };
@@ -151,15 +169,41 @@ test('wherever the selection is, the toolbar keeps clear of the phone’s own me
       await page.screenshot({ path: testInfo.outputPath(`${name}-selection-${where}.png`) });
     }
 
-    // With the read-aloud player open, the toolbar sits above it.
-    await page.evaluate(() => getSelection().removeAllRanges());
+    // With the read-aloud player open, the toolbar sits above it. Reading
+    // starts at the top of the page; the reader scrolls on and selects there.
+    const spoken = () => page.evaluate(() => [...CSS.highlights.get('reading') ?? []][0]?.toString() ?? null);
+    const nextSentence = async () => {
+      const before = await spoken();
+      await page.evaluate(() => window.finishSentence());
+      await page.waitForFunction(before => [...CSS.highlights.get('reading')][0].toString() !== before, before);
+    };
+    await page.evaluate(() => {
+      getSelection().removeAllRanges();
+      document.getElementById('scroller').scrollTop = 0;
+    });
     await page.tap('#listen');
     await page.waitForSelector('#player:not([hidden])');
-    await placeParagraph(page, 'Readable', 'middle');
-    await longPressSelect(page, cdp, 'Readable');
+    await page.waitForFunction(() => CSS.highlights.has('reading'));
+    await placeParagraph(page, 'Consider', 'middle');
+    await longPressSelect(page, cdp, 'Consider');
     const withPlayer = await layout(page);
     check(`${name}: with the player open, the toolbar sits above it`, !withPlayer.hidden && withPlayer.bar.bottom <= withPlayer.floor - 8 && clearOfMenu(withPlayer.bar, withPlayer.selection), JSON.stringify(withPlayer));
+
+    // The voice reads on above, out of view: the page stays under the reader's finger.
+    const offScreen = await page.evaluate(() => [...CSS.highlights.get('reading')][0].getBoundingClientRect().bottom < document.querySelector('header').getBoundingClientRect().bottom);
+    check(`${name}: the sentence being read is above the screen`, offScreen);
+    await nextSentence();
+    const after = await layout(page);
+    check(`${name}: while text is selected, reading on does not scroll the page`, !after.hidden && after.selection.top === withPlayer.selection.top, JSON.stringify({ before: withPlayer.selection, after: after.selection }));
     await page.screenshot({ path: testInfo.outputPath(`${name}-selection-player.png`) });
+
+    // Once the selection is closed, reading follows the voice again.
+    await page.tap('#paper p:has-text("Consider")');
+    await page.waitForFunction(() => document.getElementById('selectionbar').hidden);
+    const top = await page.evaluate(() => document.getElementById('scroller').scrollTop);
+    await nextSentence();
+    const followed = await page.evaluate(() => document.getElementById('scroller').scrollTop);
+    check(`${name}: after the selection closes, reading scrolls with the voice again`, followed < top, JSON.stringify({ top, followed }));
     check(`${name}: no page errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
