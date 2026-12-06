@@ -525,7 +525,8 @@ function fillVoices() {
   const auto = chooseVoice({ lang, saved: '', systemVoices: system, downloaded, soundsNatural });
   const autoLabel = auto?.natural ? auto.natural.name : auto?.system ? shortName(auto.system) : null;
   let first = 'Default voice';
-  if (autoLabel) first = `Best voice (${autoLabel})`;
+  // The name first: a narrow player cuts the end off.
+  if (autoLabel) first = `${autoLabel} · auto`;
   else if (naturals.length) first = 'Choose a voice';
   select.replaceChildren(new Option(first, ''));
   for (const voice of listed) select.add(new Option(`${shortName(voice)} · ${voice.lang}`, voice.voiceURI));
