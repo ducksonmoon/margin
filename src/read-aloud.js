@@ -1,19 +1,32 @@
 /**
- * Read aloud: the browser's speech synthesis reads the open book sentence by
- * sentence. The sentence being spoken is highlighted and kept in view, and
- * pages turn on their own at the end of each page.
+ * Read aloud: the open book is read sentence by sentence. The sentence being
+ * spoken is highlighted and kept in view, and pages turn on their own at the
+ * end of each page.
  *
- * It picks the most natural voice the device offers for the book's language:
- * neural "Natural" voices in Edge, Google voices in Chrome, Siri, Premium and
- * Enhanced voices on Apple devices. The reader can choose another voice and
- * the speed; both are remembered. Speech never leaves the browser's own
- * engine, so there is nothing to sign up for or pay.
+ * Two kinds of voice can read. The device's own voices come from the
+ * browser's speech synthesis; the most natural one for the book's language
+ * is picked: neural "Natural" voices in Edge, Google voices in Chrome, Siri,
+ * Premium and Enhanced voices on Apple devices. Natural voices are Piper
+ * models that run in the browser (natural-voices.js): the reader chooses
+ * one where the device's voices sound robotic or it has none for the book's
+ * language, and it downloads once. The voice for each language and the
+ * speed are remembered.
  */
 
 import { $, toast } from './dom.js';
 import { textRoot } from './highlights.js';
+import {
+  canUseNaturalVoices,
+  cancelSentences,
+  downloaded,
+  findDownloadedVoices,
+  isVoiceReady,
+  loadVoice,
+  sentenceAudio,
+} from './natural-speech.js';
+import { NATURAL_PREFIX, chooseVoice, formatSize, naturalVoicesFor } from './natural-voices.js';
 import { goToPage, onPageRendered } from './reader.js';
-import { readableSentences, voicesFor } from './read-aloud-text.js';
+import { baseLanguage, readableSentences, soundsNatural, voicesFor } from './read-aloud-text.js';
 import { closeSelection } from './selection.js';
 import { state } from './state.js';
 import { preferences } from './storage.js';
@@ -24,27 +37,56 @@ const LOOKAHEAD = 2;
 const RATES = [0.8, 1, 1.2, 1.4, 1.6, 2];
 const PLAY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>';
+/** An empty sound, played on the reader's tap so phones allow the audio that follows later. */
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
+/** Waiting longer than this for a natural voice's next sentence says "Preparing…". */
+const SLOW_MS = 400;
 
 const synth = globalThis.speechSynthesis;
-export const canReadAloud = () => Boolean(synth && globalThis.SpeechSynthesisUtterance);
+const hasSystemSpeech = () => Boolean(synth && globalThis.SpeechSynthesisUtterance);
+export const canReadAloud = () => hasSystemSpeech() || canUseNaturalVoices();
 
 /**
  * The open reading session, or null while the player is closed:
- * `{ book, page, lang, sentences, index, playing, queued, utterances }`.
+ * `{ book, page, lang, sentences, index, playing, queued, voice, ... }`, where
+ * voice is `{ system }`, `{ natural }`, or null until the reader chooses one.
  */
 let session = null;
-/** Changes whenever speech is cancelled, so late events from cancelled utterances are ignored. */
+/** Changes whenever speech is cancelled, so late events from cancelled speech are ignored. */
 let speechToken = 0;
+/** Plays the natural voices' audio; one element, so phones that allowed it once keep allowing it. */
+let audio = null;
+const audioElement = () => (audio ??= new Audio());
 
 // ------------------------------------------------------------------
 // Voice, speed and language
 // ------------------------------------------------------------------
 
-/** The voice to read with: the reader's choice, or else the most natural one for the language. */
-function chosenVoice() {
-  const saved = preferences.get('voice');
-  const voices = synth.getVoices();
-  return voices.find(voice => voice.voiceURI === saved) ?? voicesFor(session.lang, voices)[0];
+const voiceKey = lang => `voice-${baseLanguage(lang) || 'en'}`;
+
+/** The reader's choice for a language. Before natural voices, one choice ("voice") served every language. */
+const savedVoice = lang => preferences.get(voiceKey(lang)) ?? preferences.get('voice');
+
+const allSystemVoices = () => (hasSystemSpeech() ? synth.getVoices() : []);
+const naturalVoicesOffered = lang => (canUseNaturalVoices() ? naturalVoicesFor(lang) : []);
+
+/**
+ * The voice to read with (see chooseVoice). Where no voice fits and no
+ * natural voice speaks the language, the browser's default voice is tried.
+ */
+function pickVoice(lang) {
+  const all = allSystemVoices();
+  const saved = savedVoice(lang);
+  const choice = chooseVoice({
+    lang,
+    saved: canUseNaturalVoices() || !saved?.startsWith(NATURAL_PREFIX) ? saved : null,
+    systemVoices: voicesFor(lang, all),
+    allVoices: all,
+    downloaded,
+    soundsNatural,
+  });
+  if (choice || naturalVoicesOffered(lang).length || !hasSystemSpeech()) return choice;
+  return { system: undefined };
 }
 
 function chosenRate() {
@@ -67,24 +109,42 @@ function bookLanguage() {
 
 const isLive = token => session !== null && token === speechToken;
 
-/** Stops speech; events from the utterances it cancels are ignored. */
+/** Stops speech; events from the speech it cancels are ignored. */
 function silence() {
   speechToken += 1;
-  if (session) session.utterances = [];
-  synth?.cancel();
+  if (session) {
+    session.utterances = [];
+    session.playlist = [];
+    session.current = null;
+    session.waiting = false;
+  }
+  if (hasSystemSpeech()) synth.cancel();
+  if (audio?.getAttribute('src')) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+  cancelSentences();
 }
 
 function speakFrom(index) {
   silence();
   session.index = index;
   session.queued = index - 1;
+  if (!session.voice) {
+    askForVoice();
+    return;
+  }
   session.playing = true;
+  session.awaitingVoice = false;
   updatePlayer();
+  renderStatus();
   if (index >= session.sentences.length) {
     nextPage();
     return;
   }
   showSentence(index);
+  if (session.voice.natural) prepareNaturalVoice();
   fillQueue();
 }
 
@@ -92,44 +152,165 @@ function fillQueue() {
   const last = Math.min(session.sentences.length - 1, session.index + LOOKAHEAD);
   while (session.queued < last) {
     session.queued += 1;
-    enqueue(session.queued);
+    if (session.voice.natural) enqueueNatural(session.queued);
+    else enqueueSystem(session.queued);
   }
 }
 
-function enqueue(index) {
+/** A sentence started: highlight it and queue the ones after it. */
+function reached(index) {
+  if (session.index > index) return;
+  session.index = index;
+  showSentence(index);
+  fillQueue();
+}
+
+/** A sentence ended: go on to the next one, or to the next page after the last. */
+function finished(index) {
+  if (index === session.sentences.length - 1) nextPage();
+  // Some engines skip start events: move on when a sentence ends.
+  else if (session.index === index) {
+    session.index = index + 1;
+    showSentence(index + 1);
+    fillQueue();
+  }
+}
+
+function enqueueSystem(index) {
   const token = speechToken;
   const utterance = new SpeechSynthesisUtterance(session.sentences[index].text);
   utterance.lang = session.lang;
   utterance.rate = chosenRate();
-  const voice = chosenVoice();
-  if (voice) utterance.voice = voice;
-
-  const reach = () => {
-    if (!isLive(token) || session.index > index) return;
-    session.index = index;
-    showSentence(index);
-    fillQueue();
-  };
-  utterance.onstart = reach;
-  utterance.onend = () => {
-    if (!isLive(token)) return;
-    if (index === session.sentences.length - 1) nextPage();
-    // Some engines skip start events: move on when a sentence ends.
-    else if (session.index === index) {
-      session.index = index + 1;
-      showSentence(index + 1);
-      fillQueue();
-    }
-  };
+  if (session.voice.system) utterance.voice = session.voice.system;
+  utterance.onstart = () => isLive(token) && reached(index);
+  utterance.onend = () => isLive(token) && finished(index);
   utterance.onerror = event => {
     if (!isLive(token) || ['interrupted', 'canceled'].includes(event.error)) return;
     console.error('Read aloud failed:', event.error);
-    stopReading();
-    toast('Reading aloud stopped. This browser has no voice for this text.');
+    if (naturalVoicesOffered(session.lang).length) {
+      pause();
+      toast("This browser's voice did not work. Choose a natural voice in the player.");
+    } else {
+      stopReading();
+      toast('Reading aloud stopped. This browser has no voice for this text.');
+    }
   };
   // Keep a reference: Chrome can drop events of utterances it no longer holds.
   session.utterances.push(utterance);
   synth.speak(utterance);
+}
+
+function enqueueNatural(index) {
+  const request = sentenceAudio(session.voice.natural, session.sentences[index].text, session.lang, chosenRate());
+  session.playlist.push({ index, request });
+  playNext(speechToken);
+}
+
+/** Plays the next natural sentence once its audio is made. */
+async function playNext(token) {
+  if (!isLive(token) || session.current || !session.playlist.length) return;
+  const item = session.playlist.shift();
+  session.current = item;
+  const slow = setTimeout(() => {
+    if (!isLive(token)) return;
+    session.waiting = true;
+    renderStatus();
+  }, SLOW_MS);
+  let url;
+  try {
+    url = await item.request;
+  } catch (error) {
+    if (isLive(token)) naturalVoiceFailed(error);
+    return;
+  } finally {
+    clearTimeout(slow);
+  }
+  if (!isLive(token)) return;
+
+  const player = audioElement();
+  player.onplaying = () => {
+    if (!isLive(token)) return;
+    session.waiting = false;
+    renderStatus();
+    reached(item.index);
+  };
+  player.onended = () => {
+    if (!isLive(token)) return;
+    session.current = null;
+    finished(item.index);
+    playNext(token);
+  };
+  player.onpause = () => {
+    // Paused by the system (headphones unplugged, a call): pause reading too.
+    if (isLive(token) && session.playing && !player.ended) pause();
+  };
+  player.src = url;
+  player.play().catch(error => {
+    if (!isLive(token)) return;
+    if (error.name === 'NotAllowedError') {
+      pause();
+      toast('Press play to start listening.');
+    } else {
+      naturalVoiceFailed(error);
+    }
+  });
+}
+
+function naturalVoiceFailed(error) {
+  console.error('The natural voice failed:', error);
+  stopReading();
+  toast('Reading aloud stopped: the natural voice did not work in this browser.');
+}
+
+/** Loads the session's natural voice, downloading it the first time, and shows how far it is. */
+function prepareNaturalVoice() {
+  const voice = session.voice.natural;
+  if (isVoiceReady(voice) || session.load?.voice === voice) return;
+  const current = session;
+  const stillWanted = () => session === current && session.voice?.natural === voice;
+  const done = () => {
+    if (session === current && session.load?.voice === voice) session.load = null;
+  };
+  session.load = { voice, percent: downloaded.has(voice.id) ? null : 0 };
+  renderStatus();
+  loadVoice(voice, (loaded, total) => {
+    if (!stillWanted()) return;
+    session.load.percent = Math.min(99, Math.floor((100 * loaded) / (total || voice.size)));
+    renderStatus();
+  }).then(
+    () => {
+      done();
+      if (!session) return;
+      renderStatus();
+      // The size leaves the voice's name in the menu.
+      fillVoices();
+    },
+    error => {
+      done();
+      if (!stillWanted()) return;
+      console.error('The natural voice could not be loaded:', error);
+      pause();
+      renderStatus();
+      toast(`${voice.name} could not be downloaded. Check your connection and try again.`);
+    },
+  );
+}
+
+/** No voice reads the book's language yet: the player waits for the reader to choose a natural one. */
+function askForVoice() {
+  session.playing = false;
+  session.awaitingVoice = true;
+  updatePlayer();
+  renderStatus();
+}
+
+/** Lets phones play the natural voices' audio later, when it is ready: call it on the reader's tap. */
+function primeAudio() {
+  if (!session?.voice?.natural) return;
+  const player = audioElement();
+  if (player.getAttribute('src')) return;
+  player.src = SILENCE;
+  player.play().catch(() => {});
 }
 
 function nextPage() {
@@ -204,6 +385,11 @@ export function startReading() {
   }
   silence();
   const lang = bookLanguage();
+  const voice = pickVoice(lang);
+  if (!voice && !naturalVoicesOffered(lang).length) {
+    toast('This browser has no voice for this text.');
+    return;
+  }
   session = {
     book: state.book,
     page: state.book.page,
@@ -212,12 +398,19 @@ export function startReading() {
     index: 0,
     playing: false,
     queued: -1,
+    voice,
     utterances: [],
+    playlist: [],
+    current: null,
+    load: null,
+    waiting: false,
+    awaitingVoice: false,
   };
   const index = startIndex();
   closeSelection();
   openPlayer();
   speakFrom(index);
+  primeAudio();
 }
 
 export function stopReading() {
@@ -228,26 +421,35 @@ export function stopReading() {
   $('player').hidden = true;
   document.body.classList.remove('listening');
   $('listen').setAttribute('aria-pressed', 'false');
+  renderStatus();
+  updateMediaSession();
 }
 
 function pause() {
   silence();
   session.playing = false;
   updatePlayer();
+  renderStatus();
 }
 
 /** Starts reading, or pauses and resumes it (the L key and the player's button). */
 export function toggleReading() {
   if (!session) startReading();
   else if (session.playing) pause();
-  else speakFrom(session.index);
+  else if (!session.voice) $('playerVoice').focus();
+  else {
+    speakFrom(session.index);
+    primeAudio();
+  }
 }
 
 function skip(step) {
   if (!session) return;
   const index = Math.max(0, session.index + step);
-  if (session.playing) speakFrom(index);
-  else {
+  if (session.playing) {
+    speakFrom(index);
+    primeAudio();
+  } else {
     session.index = Math.min(index, session.sentences.length - 1);
     showSentence(session.index);
   }
@@ -255,7 +457,9 @@ function skip(step) {
 
 /** Applies a new voice or speed to the sentence being read. */
 function restartSentence() {
-  if (session?.playing) speakFrom(session.index);
+  if (!session?.playing) return;
+  speakFrom(session.index);
+  primeAudio();
 }
 
 // ------------------------------------------------------------------
@@ -275,27 +479,102 @@ function updatePlayer() {
   button.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
   button.setAttribute('aria-label', playing ? 'Pause' : 'Resume');
   button.title = playing ? 'Pause (L)' : 'Resume (L)';
+  updateMediaSession();
 }
 
-/** Lists the voices for the book's language (all voices if there are none), most natural first. */
-function fillVoices() {
-  const select = $('playerVoice');
-  const all = synth.getVoices();
-  const lang = session?.lang ?? 'en';
-  const voices = voicesFor(lang, all);
-  const listed = voices.length ? voices : [...all].sort((a, b) => a.name.localeCompare(b.name));
-  const saved = preferences.get('voice') ?? '';
-  const savedVoice = all.find(voice => voice.voiceURI === saved);
-  if (savedVoice && !listed.includes(savedVoice)) listed.unshift(savedVoice);
-
-  select.replaceChildren(new Option(voices[0] ? `Best voice (${shortName(voices[0])})` : 'Default voice', ''));
-  for (const voice of listed) select.add(new Option(`${shortName(voice)} · ${voice.lang}`, voice.voiceURI));
-  select.value = savedVoice ? saved : '';
-  select.disabled = all.length === 0;
+/** The line above the player: a voice downloading or loading, a sentence being prepared, or a voice to choose. */
+function renderStatus() {
+  let text = '';
+  if (session?.load) {
+    const { voice, percent } = session.load;
+    text = percent === null ? `Loading ${voice.name}…` : `Downloading ${voice.name} · ${percent}%`;
+  } else if (session && !session.voice) {
+    text = 'Choose a voice for this book. Natural voices download once.';
+  } else if (session?.waiting && session.playing) {
+    text = 'Preparing…';
+  }
+  const status = $('playerStatus');
+  status.textContent = text;
+  status.hidden = !text;
+  document.body.classList.toggle('voice-status', Boolean(text));
 }
+
+const naturalLabel = voice =>
+  [voice.name, voice.accent].filter(Boolean).join(' · ') + (downloaded.has(voice.id) ? '' : ` (${formatSize(voice.size)})`);
 
 /** "Microsoft Aria Online (Natural) - English (United States)" → "Aria Online (Natural)". */
 const shortName = voice => voice.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s+-\s+[^-]+$/, '');
+
+/**
+ * Lists the device's voices for the book's language, most natural first
+ * (all its voices if none speaks the language and no natural voice does),
+ * and the natural voices for the language, each with its size until it is
+ * downloaded.
+ */
+function fillVoices() {
+  const select = $('playerVoice');
+  const lang = session?.lang ?? 'en';
+  const all = allSystemVoices();
+  const system = voicesFor(lang, all);
+  const naturals = naturalVoicesOffered(lang);
+  const listed = system.length || naturals.length ? system : [...all].sort((a, b) => a.name.localeCompare(b.name));
+  const saved = savedVoice(lang) ?? '';
+  const savedSystem = all.find(voice => voice.voiceURI === saved);
+  if (savedSystem && !listed.includes(savedSystem)) listed.unshift(savedSystem);
+
+  const auto = chooseVoice({ lang, saved: '', systemVoices: system, downloaded, soundsNatural });
+  const autoLabel = auto?.natural ? auto.natural.name : auto?.system ? shortName(auto.system) : null;
+  let first = 'Default voice';
+  if (autoLabel) first = `Best voice (${autoLabel})`;
+  else if (naturals.length) first = 'Choose a voice';
+  select.replaceChildren(new Option(first, ''));
+  for (const voice of listed) select.add(new Option(`${shortName(voice)} · ${voice.lang}`, voice.voiceURI));
+  if (naturals.length) {
+    const group = document.createElement('optgroup');
+    group.label = 'Natural voices · download once';
+    for (const voice of naturals) group.append(new Option(naturalLabel(voice), NATURAL_PREFIX + voice.id));
+    select.append(group);
+  }
+  select.value = [...select.options].some(option => option.value === saved) ? saved : '';
+  select.disabled = select.options.length === 1;
+}
+
+/** Shows the book and the play state on the lock screen and headphone controls, while a natural voice plays. */
+function updateMediaSession() {
+  const media = navigator.mediaSession;
+  if (!media) return;
+  if (!session) {
+    media.playbackState = 'none';
+    return;
+  }
+  if (globalThis.MediaMetadata && media.metadata?.title !== session.book.title) {
+    media.metadata = new MediaMetadata({ title: session.book.title, artist: session.book.author ?? '', album: 'Margin' });
+  }
+  media.playbackState = session.playing ? 'playing' : 'paused';
+}
+
+function chooseFromMenu(value) {
+  preferences.set(voiceKey(session.lang), value);
+  session.voice = pickVoice(session.lang);
+  // Choosing a natural voice is the go-ahead to download it: start now.
+  if (session.voice?.natural) prepareNaturalVoice();
+  if (session.playing || session.awaitingVoice) {
+    speakFrom(session.index);
+    primeAudio();
+  } else {
+    renderStatus();
+  }
+}
+
+/** Voices load after the page in some browsers; a session waiting for one starts when it comes. */
+function voicesChanged() {
+  if (!session) return;
+  fillVoices();
+  if (session.voice) return;
+  session.voice = pickVoice(session.lang);
+  if (session.voice && session.awaitingVoice) speakFrom(session.index);
+  else renderStatus();
+}
 
 export function initReadAloud() {
   if (!canReadAloud()) {
@@ -317,13 +596,24 @@ export function initReadAloud() {
     preferences.set('rate', rates.value);
     restartSentence();
   };
-  $('playerVoice').onchange = event => {
-    preferences.set('voice', event.target.value);
-    restartSentence();
+  $('playerVoice').onchange = event => session && chooseFromMenu(event.target.value);
+  if (hasSystemSpeech()) synth.addEventListener?.('voiceschanged', voicesChanged);
+
+  const actions = {
+    play: () => session && !session.playing && toggleReading(),
+    pause: () => session?.playing && toggleReading(),
+    previoustrack: () => skip(-1),
+    nexttrack: () => skip(1),
+    stop: stopReading,
   };
-  // Voices load after the page in some browsers.
-  synth.addEventListener?.('voiceschanged', () => {
-    if (session) fillVoices();
-  });
+  for (const [action, handler] of Object.entries(actions)) {
+    try {
+      navigator.mediaSession?.setActionHandler(action, handler);
+    } catch {
+      // Not every browser knows every action.
+    }
+  }
+
+  findDownloadedVoices().then(() => session && fillVoices());
   onPageRendered(pageRendered);
 }

@@ -822,9 +822,28 @@ details small {
   text-overflow: ellipsis;
 }
 
-#player option {
+#player option,
+#player optgroup {
   background: var(--paper);
   color: var(--ink);
+}
+
+/* A voice downloading, a sentence being prepared, or a voice to choose. */
+#playerStatus {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  margin: 0;
+  padding: 5px 10px;
+  transform: translateX(-50%);
+  background: #293e34;
+  color: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 18px #0003;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  text-align: center;
+  font-size: 12px;
 }
 
 .focus #player {
@@ -833,6 +852,10 @@ details small {
 
 body.listening #toast {
   bottom: 104px;
+}
+
+body.listening.voice-status #toast {
+  bottom: 138px;
 }
 
 /* ------------------------------------------------------------------ */

@@ -50,16 +50,36 @@ EPUBs imported before version 0.4 were saved as text only, and the original file
 
 ## Read aloud
 
-Listen reads the open book with the browser's own speech engine, sentence by sentence.
+Listen reads the open book aloud, sentence by sentence, with the device's own voices or with natural voices that run in the browser.
 
 - The sentence being spoken is highlighted, and the page scrolls to keep it in view. At the end of a page it turns the page and keeps going. Your place is saved as it goes.
 - It starts at the top of what is on screen. Select a passage and choose ▷ Listen to start there instead.
 - The player pauses and resumes (also with L), skips back or forward a sentence, and sets the speed and voice. Speed and voice are remembered.
-- It picks the most natural voice the device has for the book's language. That is a neural "Natural" voice in Edge, a Google voice in Chrome, or a Premium, Enhanced, or Siri voice on Apple devices. Download those in the system's speech settings for the best result. Linux browsers often have only robotic voices or none; the player then says so and stops.
+- It picks the most natural voice the device has for the book's language. That is a neural "Natural" voice in Edge, a Google voice in Chrome, or a Premium, Enhanced, or Siri voice on Apple devices. Download those in the system's speech settings for the best result.
+- Where the device's voices sound robotic or it has none for the book's language (Linux browsers often have none, and most devices have no Persian voice), choose a natural voice under Voice. See [Natural voices](#natural-voices).
 - Abbreviations such as "Mr." and initials do not break a sentence, footnote numbers are skipped, and long sentences are split at a comma so network voices do not cut out.
 - The book's language comes from EPUB metadata, or from the page's script for other files (Persian or English).
 
-Speech stays in the browser and costs nothing. Edge and Chrome may send the text to Microsoft's or Google's speech service for their online voices.
+Speech costs nothing. Natural voices make their audio in the browser, so the text never leaves it. Edge and Chrome may send the text to Microsoft's or Google's speech service for their online voices.
+
+### Natural voices
+
+Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models, run in the browser with ONNX Runtime (WebAssembly) in a worker. They sound much better than robotic system voices, though a step below the best neural voices in Edge and on Apple devices. They make speech about five times faster than it is spoken, on an ordinary CPU, so reading flows on devices without a GPU too.
+
+| Voice | Language | License of the recordings |
+| --- | --- | --- |
+| Kristin | English (US) | Public domain (LibriVox) |
+| Norman | English (US) | Public domain (LibriVox) |
+| Cori | English (UK) | CC BY 4.0: Cori Samuel, Hi-Fi TTS dataset by NVIDIA |
+| Amir | Persian | CC0 |
+| Ganji | Persian | CC0 |
+
+- Each voice is about 64 MB. The menu shows the size until it is downloaded. Choosing a voice downloads it, with its progress above the player, and the browser keeps it for later visits.
+- The first time a natural voice is used, the browser also loads Margin's speech engine from the site (about 17 MB, mostly ONNX Runtime).
+- Voices download from Piper's repository on Hugging Face, pinned to one revision. Only voices whose recordings allow any use, commercial included, are offered: several popular Piper voices are licensed for non-commercial use only.
+- Without a choice, a natural-sounding device voice reads first, then a downloaded natural voice, then any device voice. A natural voice is never downloaded without being chosen. The choice is remembered for each language.
+- The text is prepared for the voice: "Mr." and initials do not end a sentence, "Chapter IV" is read as "Chapter 4", and "vs." and "No. 5" are said in words.
+- With a natural voice, the book shows on the lock screen and headphone controls, and pausing there pauses reading.
 
 ## Starter books
 
@@ -78,7 +98,7 @@ Speech stays in the browser and costs nothing. Edge and Chrome may send the text
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Bundles `src/` into `dist/` and copies the PDF.js resources |
+| `npm run build` | Bundles `src/` into `dist/`, copies the PDF.js resources, and builds the natural voices' engine into `dist/voice/` |
 | `npm start` | Serves `dist/` on loopback |
 | `npm run dev` | Builds, then serves |
 | `npm test` | Runs the unit tests in `test/` |
@@ -99,8 +119,13 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/translator.js` | The MyMemory client |
 | `src/library.js` | The library drawer, importing and removing books |
 | `src/notebook.js` | The notebook drawer |
-| `src/read-aloud.js` | Read aloud: the player, speaking, page turns |
+| `src/read-aloud.js` | Read aloud: the player, speaking with either kind of voice, page turns |
 | `src/read-aloud-text.js` | Finding the sentences on a page, and ranking voices |
+| `src/natural-voices.js` | The natural voices offered, where they download from, and choosing the voice that reads |
+| `src/natural-speech.js` | The main thread's side of natural voices: the worker, downloads, recent sentences' audio |
+| `src/voice-worker.js` | The natural voices' engine: eSpeak NG phonemes and the Piper model in ONNX Runtime |
+| `src/piper-phonemes.js` | Preparing text for eSpeak and numbering its phonemes as Piper does |
+| `src/licenses/` | Licenses of the speech engine, copied into `dist/voice/` |
 | `src/notebook-markdown.js` | Notebook export to Markdown |
 | `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
 | `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
@@ -121,14 +146,15 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
+Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text, phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
 
 - Upgrading a version-1 library made by the previous build. Books, highlights, page and scroll positions were all kept.
 - PDF, EPUB, text, and Markdown import, and removing books.
 - An illustrated EPUB: its cover in the library and on the first page, figures, inline images, a table, the table of contents, and footnote links in both directions. Highlights and scroll positions on pages with images survive a reload, and nothing is fetched from outside the app.
 - A text-only EPUB imported by the previous build still opens, with its highlight.
 - Two illustrated Project Gutenberg EPUBs: every image loaded, every internal link reached its target, and decorated first letters showed as drop caps.
-- Read aloud, with a scripted speech engine: reading from the top of the view or from a selection, the most natural voice, pause and resume, speed and voice changes, page turns, scrolling with the text, the end of the book, PDF text, and footnote numbers skipped. With Chromium's real engine and no voices installed, it stops and says so.
+- Read aloud, with a scripted speech engine: reading from the top of the view or from a selection, the most natural voice, pause and resume, speed and voice changes, page turns, scrolling with the text, the end of the book, PDF text, and footnote numbers skipped. With Chromium's real engine and no voices installed, the player asks for a natural voice; it fits a 340-pixel-wide phone screen.
+- Natural voices, with the real voice models: choosing one downloads it with progress and then reads with it, highlighting each sentence as it plays; the next sentence is ready when one ends; pause and resume replay at once; a faster speed is spoken faster; after a reload the voice is remembered and loads from the browser without a second download; a downloaded natural voice beats a robotic device voice; a Persian book with no device voice asks for a natural voice and Amir reads it; a failed download says so and can be retried; each language keeps its own voice. A speech recognizer (Whisper) transcribed Kristin and Cori word for word.
 - Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
@@ -137,3 +163,5 @@ Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing
 ## Dependencies
 
 PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The starter books come from Project Gutenberg (<https://www.gutenberg.org>). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.
+
+Natural voices use ONNX Runtime Web (MIT) and piper-phonemize (MIT) with eSpeak NG, from the `@diffusionstudio/piper-wasm` build. eSpeak NG is licensed under the GPL, version 3 or later: the site serves it as its own files in `dist/voice/`, with `LICENSES.txt` (where its source is) and `GPL-3.0.txt`. To ship Margin under terms that do not allow that, replace the phonemizer. The build keeps only eSpeak's English and Persian dictionaries, 1.3 MB of its 18 MB.

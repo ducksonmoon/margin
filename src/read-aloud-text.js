@@ -139,7 +139,10 @@ function voiceScore(voice) {
   return score;
 }
 
-const baseLanguage = lang => (lang ?? '').toLowerCase().split(/[-_]/)[0];
+/** A neural, premium or network voice, rather than a robotic one. */
+export const soundsNatural = voice => voiceScore(voice) >= 4;
+
+export const baseLanguage = lang => (lang ?? '').toLowerCase().split(/[-_]/)[0];
 
 /** The device's voices for a language, most natural first. */
 export function voicesFor(lang, voices) {
