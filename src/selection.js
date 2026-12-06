@@ -17,6 +17,20 @@ const pendingHighlights = new Set();
 
 const TOOLBAR_MARGIN = 8;
 const SELECTION_KEYS = ['Shift', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+/** Room for the handles a phone draws under a selection. */
+const HANDLE_ROOM = 30;
+/** Room for the Copy / Look Up menu a phone shows above a selection. */
+const MENU_ROOM = 60;
+/** How long a touch selection must stay still before the toolbar shows. */
+const SETTLE_MS = 300;
+
+/**
+ * How the reader last pressed: "mouse", "touch" or "pen". A mouse selects by
+ * dragging and lets go (mouseup); a finger selects with a long press and
+ * then moves the handles, which fires no mouseup, only selectionchange.
+ */
+let pointerType = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'mouse';
+let settleTimer = 0;
 
 /** True while the toolbar or the translation popup is showing. */
 export const isSelectionActive = () => !$('selectionbar').hidden || isTranslationOpen();
@@ -76,15 +90,39 @@ function captureSelection() {
   return true;
 }
 
-/** Shows the toolbar above the selection, lined up with where it starts: its left edge, or its right one in right-to-left text. */
+/**
+ * Above the selection for a mouse. For a finger, below the selection's
+ * handles, since the phone's own menu sits above it; above both when there
+ * is no room below. Either way it lines up with where the selection starts:
+ * its left edge, or its right one in right-to-left text.
+ */
 function showToolbar(rect) {
   const bar = $('selectionbar');
   bar.hidden = false;
+  const height = bar.offsetHeight;
+  let top = rect.top - height - TOOLBAR_MARGIN;
+  if (pointerType !== 'mouse') {
+    const below = rect.bottom + HANDLE_ROOM;
+    top = below + height <= innerHeight - TOOLBAR_MARGIN ? below : rect.top - height - MENU_ROOM;
+  }
   const start = rect.direction === 'rtl' ? rect.right - bar.offsetWidth : rect.left;
   const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, start);
-  const top = Math.min(innerHeight - bar.offsetHeight - TOOLBAR_MARGIN, rect.top - bar.offsetHeight - TOOLBAR_MARGIN);
   bar.style.left = `${Math.max(TOOLBAR_MARGIN, left)}px`;
-  bar.style.top = `${Math.max(TOOLBAR_MARGIN, top)}px`;
+  bar.style.top = `${Math.max(TOOLBAR_MARGIN, Math.min(innerHeight - height - TOOLBAR_MARGIN, top))}px`;
+}
+
+/**
+ * A touch selection: shown once the reader stops moving its handles. A
+ * selection that goes away is left alone: tapping the toolbar clears it on
+ * phones, and the toolbar still acts on what was selected. Tapping the page
+ * closes the toolbar (see initSelection).
+ */
+function selectionChanged() {
+  if (pointerType === 'mouse') return;
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    if (!getSelection().isCollapsed) captureSelection();
+  }, SETTLE_MS);
 }
 
 /** Keeps the selected passage, or removes it if it is already highlighted. */
@@ -138,9 +176,12 @@ export function initSelection() {
     if (captureSelection()) translateSelection();
   }, 0));
 
+  document.addEventListener('selectionchange', selectionChanged);
+
   // Clicking the toolbar must not clear the selection it acts on.
   $('selectionbar').addEventListener('mousedown', event => event.preventDefault());
   document.addEventListener('pointerdown', event => {
+    pointerType = event.pointerType || 'mouse';
     if (!event.target.closest('#translation, #selectionbar')) closeSelection();
   });
 
