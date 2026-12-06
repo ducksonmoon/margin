@@ -3,18 +3,19 @@
  * sent. The service is free, with daily limits per address.
  */
 
+import { languageDirection } from './direction.js';
+
 const ENDPOINT = 'https://api.mymemory.translated.net/get';
 /** MyMemory rejects queries longer than this. */
 const MAX_QUERY_BYTES = 500;
 const TIMEOUT_MS = 15000;
-const RIGHT_TO_LEFT = new Set(['fa', 'ar']);
 
 /** Results for this session, keyed by language pair and text. */
 const cache = new Map();
 
 export const exceedsLengthLimit = text => new TextEncoder().encode(text).length > MAX_QUERY_BYTES;
 
-export const isRightToLeft = language => RIGHT_TO_LEFT.has(language);
+export const isRightToLeft = language => languageDirection(language) === 'rtl';
 
 /** Resolves with the translation of `text`; rejects if none is available. */
 export async function translateText(text, source, target) {

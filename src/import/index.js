@@ -1,5 +1,6 @@
 /** Turns a file the reader picked into a library book. */
 
+import { guessLanguage, sampleText } from '../direction.js';
 import { countPdfPages } from '../pdf.js';
 import { coverThumbnail } from './cover.js';
 import { parseEpub } from './epub.js';
@@ -41,6 +42,7 @@ export async function createBookFromFile(file) {
     book.title = epub.title || book.title;
     if (epub.author) book.author = epub.author;
     if (epub.language) book.language = epub.language;
+    if (epub.direction) book.direction = epub.direction;
     const cover = await coverThumbnail(epub.cover);
     if (cover) book.cover = cover;
     book.total = epub.pages.length;
@@ -48,6 +50,9 @@ export async function createBookFromFile(file) {
   } else {
     content = textToPages(new TextDecoder().decode(data), { markdown: kind === 'md' });
     book.total = content.length;
+    // Text declares no language, but its script shows right-to-left ones.
+    const language = guessLanguage(sampleText(content));
+    if (language) book.language = language;
   }
 
   return { book, content };

@@ -76,33 +76,37 @@ function captureSelection() {
   }
 
   const box = range.getBoundingClientRect();
+  const start = range.startContainer;
+  const { direction } = getComputedStyle(start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement);
   state.selection = {
     bookId: state.book.id,
     page: state.book.page,
     ...textOffsets(range, root),
     text: text.trim(),
-    rect: { left: box.left, top: box.top, bottom: box.bottom },
+    rect: { left: box.left, right: box.right, top: box.top, bottom: box.bottom, direction },
   };
   refreshHighlightButtons();
-  showToolbar(box);
+  showToolbar(state.selection.rect);
   return true;
 }
 
 /**
  * Above the selection for a mouse. For a finger, below the selection's
  * handles, since the phone's own menu sits above it; above both when there
- * is no room below.
+ * is no room below. Either way it lines up with where the selection starts:
+ * its left edge, or its right one in right-to-left text.
  */
-function showToolbar(box) {
+function showToolbar(rect) {
   const bar = $('selectionbar');
   bar.hidden = false;
   const height = bar.offsetHeight;
-  let top = box.top - height - TOOLBAR_MARGIN;
+  let top = rect.top - height - TOOLBAR_MARGIN;
   if (pointerType !== 'mouse') {
-    const below = box.bottom + HANDLE_ROOM;
-    top = below + height <= innerHeight - TOOLBAR_MARGIN ? below : box.top - height - MENU_ROOM;
+    const below = rect.bottom + HANDLE_ROOM;
+    top = below + height <= innerHeight - TOOLBAR_MARGIN ? below : rect.top - height - MENU_ROOM;
   }
-  const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, box.left);
+  const start = rect.direction === 'rtl' ? rect.right - bar.offsetWidth : rect.left;
+  const left = Math.min(innerWidth - bar.offsetWidth - TOOLBAR_MARGIN, start);
   bar.style.left = `${Math.max(TOOLBAR_MARGIN, left)}px`;
   bar.style.top = `${Math.max(TOOLBAR_MARGIN, Math.min(innerHeight - height - TOOLBAR_MARGIN, top))}px`;
 }

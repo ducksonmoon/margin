@@ -1,5 +1,6 @@
 /** The page view: opening books, rendering pages, navigation and text size. */
 
+import { bookDirection, markBlockDirections, sampleText } from './direction.js';
 import { $, toast } from './dom.js';
 import { closeDrawers } from './drawers.js';
 import { clearHighlights, paintHighlights } from './highlights.js';
@@ -58,6 +59,11 @@ export async function openBook(id) {
   state.pdf = content.pdf ?? null;
   state.pages = content.pages ?? null;
   state.resources = content.resources ?? {};
+  const { lang, dir } = state.pages
+    ? bookDirection({ language: book.language, direction: book.direction, text: sampleText(state.pages) })
+    : { lang: book.language || null, dir: null };
+  state.lang = lang;
+  state.dir = dir;
   preferences.set('last', id);
   $('bookname').textContent = book.title;
   await renderPage();
@@ -130,6 +136,7 @@ export async function renderPage() {
   updateControls(book);
   const paper = $('paper');
   paper.className = state.pdf ? 'pdf' : '';
+  setLanguage(paper, state.lang, state.dir);
   paper.replaceChildren();
 
   try {
@@ -147,6 +154,7 @@ export async function renderPage() {
       paper.style.height = '';
       paper.style.setProperty('--font', `${BASE_FONT_PX * zoomOf(book)}px`);
       paper.innerHTML = state.pages[book.page - 1];
+      markBlockDirections(paper);
       // The saved scroll position is only right once images take their space.
       await loadImages(paper);
     }
@@ -159,11 +167,20 @@ export async function renderPage() {
   } catch (error) {
     if (isStale()) return;
     console.error(error);
+    setLanguage(paper, null, null);
     paper.textContent = 'This page could not be rendered. Try another page or reopen the book.';
     toast('Page rendering failed.');
   } finally {
     if (!isStale()) pageLoading = false;
   }
+}
+
+/** Sets or removes an element's `lang` and `dir`. */
+function setLanguage(element, lang, dir) {
+  if (lang) element.lang = lang;
+  else element.removeAttribute('lang');
+  if (dir) element.dir = dir;
+  else element.removeAttribute('dir');
 }
 
 function updateControls(book) {

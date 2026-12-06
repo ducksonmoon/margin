@@ -23,14 +23,19 @@ export function closeTranslation() {
   $('translation').hidden = true;
 }
 
-/** Places the popup below the selection, or above it when there is no room. */
+/**
+ * Places the popup below the selection, or above it when there is no room,
+ * lined up with where the selection starts: its left edge, or its right one
+ * in right-to-left text.
+ */
 export function positionTranslation() {
   const popup = $('translation');
   const rect = shown?.rect ?? { left: innerWidth / 2, top: 100, bottom: 120 };
   const height = popup.getBoundingClientRect().height;
   const below = rect.bottom + MARGIN;
   const top = below + height < innerHeight - MARGIN ? below : rect.top - height - MARGIN;
-  popup.style.left = `${clamp(rect.left, MARGIN, innerWidth - popup.offsetWidth - MARGIN)}px`;
+  const start = rect.direction === 'rtl' ? rect.right - popup.offsetWidth : rect.left;
+  popup.style.left = `${clamp(start, MARGIN, innerWidth - popup.offsetWidth - MARGIN)}px`;
   popup.style.top = `${clamp(top, MARGIN, innerHeight - height - MARGIN)}px`;
 }
 

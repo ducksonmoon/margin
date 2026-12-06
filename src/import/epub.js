@@ -117,6 +117,8 @@ export function parseEpub(data) {
     resources: {},
     /** `path#anchor` of every place a link points to. */
     linkTargets: new Set(),
+    /** The direction the first chapter to declare one gives its `<html>` or `<body>`. */
+    direction: null,
   };
 
   const chapters = [];
@@ -130,10 +132,13 @@ export function parseEpub(data) {
 
   const cover = findCover(packageDocument, manifest, chapters, book);
   const pages = chapters.flatMap(({ path, root }) => splitChapter(root, book.output).map(part => ({ path, root: part })));
+  const progression = elements(packageDocument, 'spine')[0]?.getAttribute('page-progression-direction');
   return {
     title: firstText(packageDocument, 'title'),
     author: firstText(packageDocument, 'creator'),
     language: firstText(packageDocument, 'language'),
+    // The chapters' own markup says how their text runs; the order of pages is the next best sign.
+    direction: book.direction ?? (['rtl', 'ltr'].includes(progression) ? progression : null),
     cover,
     pages: linkPages(pages, book.linkTargets),
     resources: book.resources,
@@ -183,8 +188,10 @@ const isContent = node => (node.nodeType === ELEMENT_NODE ? hasContent(node) : h
 
 /** Rebuilds one chapter's body from the allowlist. */
 function cleanChapter(markup, path, book) {
+  const chapter = parseChapter(markup);
+  book.direction ??= declaredDirection(chapter.body) ?? declaredDirection(chapter.documentElement);
   const root = book.output.createElement('div');
-  cleanChildren(parseChapter(markup).body, root, { ...book, path, pre: false });
+  cleanChildren(chapter.body, root, { ...book, path, pre: false });
   for (const image of root.querySelectorAll('img')) {
     if (isStandalone(image, root)) image.classList.add('standalone');
     else if (isInitial(image, root)) image.classList.add('initial');
@@ -206,6 +213,12 @@ function isStandalone(image, root) {
     // Climb out of inline wrappers such as a link around the image.
     if (parent === root || BLOCKS.has(nameOf(parent))) return true;
   }
+}
+
+/** 'rtl' or 'ltr' when an element declares it, else null. */
+function declaredDirection(element) {
+  const dir = element?.getAttribute('dir')?.toLowerCase();
+  return dir === 'rtl' || dir === 'ltr' ? dir : null;
 }
 
 function cleanChildren(source, target, context) {

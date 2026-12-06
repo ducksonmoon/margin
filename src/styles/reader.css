@@ -206,6 +206,11 @@ footer button {
   margin: 16px 0 28px;
 }
 
+/* Letter spacing pulls apart the joined letters of Arabic script. */
+#paper h1:dir(rtl) {
+  letter-spacing: normal;
+}
+
 #paper h2 {
   font: normal 1.25em / 1.4 Georgia, serif;
   margin: 32px 0 18px;
@@ -220,10 +225,14 @@ footer button {
   margin: 0 0 24px;
 }
 
+/*
+ * Sides are logical (start and end, not left and right) so quotes, code,
+ * lists and drop caps follow the text in right-to-left books too.
+ */
 #paper blockquote {
   margin: 0 0 24px;
-  padding-left: 20px;
-  border-left: 2px solid var(--line);
+  padding-inline-start: 20px;
+  border-inline-start: 2px solid var(--line);
   color: var(--muted);
 }
 
@@ -231,7 +240,7 @@ footer button {
   white-space: pre-wrap;
   padding: 22px;
   background: var(--wash);
-  border-left: 2px solid #a3b493;
+  border-inline-start: 2px solid #a3b493;
   font: 15px / 1.8 Consolas, monospace;
 }
 
@@ -240,6 +249,11 @@ footer button {
   border-radius: 3px;
   background: var(--wash);
   font: 0.8em Consolas, monospace;
+}
+
+/* Code in a sentence keeps its own direction, so `npm install` reads intact in a Persian one. */
+#paper :not(pre) > code {
+  unicode-bidi: plaintext;
 }
 
 #paper hr {
@@ -297,9 +311,10 @@ footer button {
 
 /* A pictured first letter, set as a drop cap two lines tall. */
 #paper img.initial {
-  float: left;
+  float: inline-start;
   height: 3.3em;
-  margin: 0.35em 0.3em 0 0;
+  margin-block: 0.35em 0;
+  margin-inline: 0 0.3em;
 }
 
 #paper figure {
@@ -317,7 +332,7 @@ footer button {
 #paper ul,
 #paper ol {
   margin: 0 0 24px;
-  padding-left: 1.6em;
+  padding-inline-start: 1.6em;
 }
 
 #paper li {
@@ -340,7 +355,8 @@ footer button {
 }
 
 #paper dd {
-  margin: 0 0 12px 1.6em;
+  margin: 0 0 12px;
+  margin-inline-start: 1.6em;
 }
 
 #paper .table-scroll {
@@ -363,7 +379,7 @@ footer button {
 #paper td {
   padding: 6px 10px;
   border: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -633,8 +649,8 @@ body.night #paper.pdf canvas {
 
 .note blockquote {
   margin: 0 0 12px;
-  padding-left: 12px;
-  border-left: 2px solid #d9c66c;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid #d9c66c;
   font: 16px / 1.7 Georgia, serif;
 }
 

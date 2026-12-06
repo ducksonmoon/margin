@@ -45,7 +45,7 @@ function libraryEntry(book) {
   return `<div class="book ${book.id === state.book?.id ? 'selected' : ''}">
     <button class="book-open" data-open="${id}">
       ${cover}
-      <span><strong>${title}</strong><small>${details}</small></span>
+      <span><strong dir="auto">${title}</strong><small>${details}</small></span>
     </button>${removeButton}
   </div>`;
 }

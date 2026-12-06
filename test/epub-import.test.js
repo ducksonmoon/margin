@@ -33,6 +33,7 @@ function makeEpub({
   manifest = '',
   metadata = '',
   prefix = '',
+  spine: spineAttributes = '',
 } = {}) {
   const tag = name => (prefix ? `${prefix}:${name}` : name);
   const namespace = prefix ? `xmlns:${prefix}="http://www.idpf.org/2007/opf"` : 'xmlns="http://www.idpf.org/2007/opf"';
@@ -46,7 +47,7 @@ function makeEpub({
     ${metadata}
   </${tag('metadata')}>
   <${tag('manifest')}>${items.join('')}${manifest}</${tag('manifest')}>
-  <${tag('spine')}>${spine.join('')}</${tag('spine')}>
+  <${tag('spine')} ${spineAttributes}>${spine.join('')}</${tag('spine')}>
 </${tag('package')}>`;
 
   const zip = {
@@ -85,6 +86,21 @@ describe('book details', () => {
   test('chapters without anything to show are skipped', () => {
     const book = parseEpub(makeEpub({ chapters: ['<div> </div>', '<p>Text.</p>'] }));
     assert.deepEqual(book.pages, ['<p>Text.</p>']);
+  });
+
+  test('the base direction a chapter declares on its html or body', () => {
+    const rtl = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" dir="rtl"><body><p>سلام</p></body></html>';
+    const body = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" dir="ltr"><body dir="RTL"><p>שלום</p></body></html>';
+    assert.equal(parseEpub(makeEpub({ chapters: ['<p>Cover</p>', rtl] })).direction, 'rtl');
+    assert.equal(parseEpub(makeEpub({ chapters: [body] })).direction, 'rtl');
+    // The pages themselves are unchanged: the reader applies the direction to the whole book.
+    assert.deepEqual(parseEpub(makeEpub({ chapters: [rtl] })).pages, ['<p>سلام</p>']);
+  });
+
+  test('the page progression direction when no chapter declares one', () => {
+    assert.equal(parseEpub(makeEpub({ spine: 'page-progression-direction="rtl"' })).direction, 'rtl');
+    assert.equal(parseEpub(makeEpub({ spine: 'page-progression-direction="default"' })).direction, null);
+    assert.equal(parseEpub(makeEpub()).direction, null);
   });
 
   test('a book without readable chapters is rejected', () => {
