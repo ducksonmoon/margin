@@ -10,3 +10,6 @@ fix.cjs
 # Browser test results
 /test-results/
 /playwright-report/
+
+# Mozilla's translation models: the build downloads them (see build.cjs)
+/dist/translate/models/

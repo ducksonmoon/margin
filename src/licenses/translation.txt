@@ -1,0 +1,21 @@
+Translation on this device: third-party software in this folder
+=================================================================
+
+translator-worker.js, bergamot-translator-worker.js and
+bergamot-translator-worker.wasm are Bergamot Translator 0.4.9, the
+translation engine Firefox uses, as published on npm
+(@browsermt/bergamot-translator), unmodified.
+
+Source code: https://github.com/browsermt/bergamot-translator
+License: Mozilla Public License 2.0, in MPL-2.0.txt beside this file.
+
+The engine includes Marian (https://github.com/browsermt/marian-dev, MIT
+License), SentencePiece (https://github.com/google/sentencepiece, Apache
+License 2.0) and intgemm (https://github.com/kpu/intgemm, MIT License).
+
+The translation models are not part of Margin: the reader's browser
+downloads them from Mozilla's servers, the address Firefox downloads them
+from, when the reader first chooses to translate on the device. They are
+Mozilla's Firefox Translations models
+(https://github.com/mozilla/firefox-translations-models), released under
+the Mozilla Public License 2.0.

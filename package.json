@@ -1,6 +1,6 @@
 {
   "name": "margin",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A quiet desktop book reader with highlights, notes, and in-place Persian translation.",
   "private": true,
   "type": "module",
@@ -17,6 +17,7 @@
     "check": "node build.cjs --check && node --check serve.cjs && node --test"
   },
   "dependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
     "@diffusionstudio/piper-wasm": "^1.0.0",
     "fflate": "^0.8.3",
     "onnxruntime-web": "^1.31.1",

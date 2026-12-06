@@ -124,7 +124,7 @@ test('every control is big enough for a finger, on screen, and does not make iPh
   }
 });
 
-test('the selection toolbar, translation popup and drawers fit a 360 px phone', async ({ browser }) => {
+test('the selection toolbar, translation popup and drawers fit a 360 px phone', async ({ browser }, testInfo) => {
   const { context, page } = await openPhone(browser, PHONES['Galaxy S8 (360 px)']);
   const cdp = await context.newCDPSession(page);
   const tooSmall = list => list.filter(c => c.h < 44 || c.w < 36);
@@ -147,10 +147,24 @@ test('the selection toolbar, translation popup and drawers fit a 360 px phone', 
   const popup = await controls(page, '#translation');
   const popupSmall = popup.filter(c => c.h < (c.tag === 'summary' ? 36 : 44));
   check('translation popup controls are large enough', popupSmall.length === 0, describe(popupSmall));
-  const languages = popup.filter(c => c.tag === 'select');
-  check('the language menus do not make iPhone zoom', languages.length === 2 && languages.every(c => c.font >= 16), JSON.stringify(languages));
-  const box = await page.$eval('#translation', el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: innerWidth, vh: innerHeight }; });
-  check('the translation popup is on screen', box.left >= 0 && box.right <= box.vw && box.top >= 0 && box.bottom <= box.vh, JSON.stringify(box));
+  const menus = popup.filter(c => c.tag === 'select');
+  check('the language and service menus do not make iPhone zoom', menus.length === 3 && menus.every(c => c.font >= 16), JSON.stringify(menus));
+  const popupBox = () => page.$eval('#translation', el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: innerWidth, vh: innerHeight }; });
+  const onScreen = box => box.left >= 0 && box.right <= box.vw && box.top >= 0 && box.bottom <= box.vh;
+  let box = await popupBox();
+  check('the translation popup is on screen', onScreen(box), JSON.stringify(box));
+
+  // A reader who has not chosen a service is offered the download.
+  await page.evaluate(() => {
+    localStorage.removeItem('margin-translation-service');
+    document.getElementById('source').dispatchEvent(new Event('change'));
+  });
+  await page.waitForSelector('#translationResult .offer');
+  const offer = await controls(page, '#translationResult .offer');
+  check('the download offer’s buttons are large enough', offer.length === 2 && tooSmall(offer).length === 0, describe(offer));
+  box = await popupBox();
+  check('the download offer is on screen', onScreen(box), JSON.stringify(box));
+  await page.screenshot({ path: testInfo.outputPath('offer-360.png') });
   await context.close();
 });
 

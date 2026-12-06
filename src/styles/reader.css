@@ -779,6 +779,28 @@ body.night #paper.pdf canvas {
   color: var(--muted);
 }
 
+.offer .message {
+  margin: 0 0 12px;
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.offer-actions button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.offer-actions .primary {
+  width: auto;
+  margin: 0;
+  border-color: var(--accent);
+}
+
 .selection-actions {
   display: flex;
   flex-wrap: wrap;
@@ -830,6 +852,10 @@ details small {
   border: 1px solid var(--line);
   border-radius: 4px;
   font-size: 11px;
+}
+
+.langrow #service {
+  width: 100%;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1126,6 +1152,7 @@ body.listening.voice-status #toast {
   }
 
   .selection-actions button,
+  .offer-actions button,
   .tabs button,
   .backup button,
   .install,

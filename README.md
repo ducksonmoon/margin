@@ -1,6 +1,6 @@
 # Margin
 
-A desktop-focused book reader that gives the page most of the window. Double-click a word for a Persian translation without leaving the book, even in focus mode.
+A desktop-focused book reader that gives the page most of the window. Double-click a word for a Persian translation without leaving the book, even in focus mode. Translation can run privately on your device.
 
 ## Run locally
 
@@ -39,11 +39,9 @@ Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served s
 
 The library and notebook are temporary drawers. The translation appears next to the selected word. It never leaves focus mode or moves the page.
 
-## Storage and translation
+## Storage and formats
 
 Books, reading positions, highlights, and vocabulary stay in this browser's IndexedDB. Clearing site data deletes them, so keep a [backup](#backups). Local and hosted versions keep separate libraries. Annotations never modify the original file.
-
-Only the selected text is sent to MyMemory for translation. Translation needs internet access and is subject to the provider's daily limits. Technical terms may need interpretation.
 
 PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs need OCR elsewhere before their text can be selected. Password-protected PDFs are not supported. Markdown shows headings, quotes, code blocks, lists, bold, and italics. Links show as plain text.
 
@@ -52,6 +50,16 @@ EPUBs keep their images, cover, headings, emphasis, lists, tables, figures, and 
 Books in Persian, Arabic, Hebrew, Urdu, and other right-to-left scripts read right to left. The direction comes from the book's text, so text and Markdown files need nothing declared. When the text is evenly mixed, an EPUB's declared direction and language decide. A paragraph that runs the other way, like an English quotation in a Persian book, gets its own direction. PDFs keep the layout PDF.js gives them.
 
 EPUBs imported before version 0.4 were saved as text only, and the original file was not kept. To see their images, import the file again. The new copy starts without the old copy's highlights.
+
+## Translation
+
+English and Persian translate on your device, in either direction. The first translation offers a one-time download of 15 MB; after that the text you select never leaves your device, and translation works offline. Margin runs Bergamot, the engine Firefox translates pages with, as WebAssembly in the browser, with Mozilla's Firefox Translations models.
+
+- The choice is kept. **Language & service** in the popup switches between **On this device · private** and **MyMemory · online** at any time.
+- Other pairs (German, French, Arabic, Spanish) have no model of the kind Margin's engine can load yet, so MyMemory translates them. If you chose the device, Margin asks before sending text online.
+- With MyMemory, only the selected text is sent. It needs internet access and is subject to the provider's daily limits.
+- Each direction (English → Persian, Persian → English) is its own download, kept in the browser's cache. Translation on the device needs a recent browser: Chrome or Edge 80, Safari 16.4, or Firefox 113.
+- Technical terms may need interpretation, from either service.
 
 ## Backups
 
@@ -66,12 +74,12 @@ Browsers can clear a site's data: when you clear browsing data, when the device 
 
 ## Offline and installing
 
-After the first visit Margin opens and works without a connection: reading, importing, highlighting, notes, backups, and reading aloud with a voice already downloaded. Translation with MyMemory needs the internet.
+After the first visit Margin opens and works without a connection: reading, importing, highlighting, notes, backups, translating on the device, and reading aloud, each once its model is downloaded. Translation with MyMemory needs the internet.
 
-- The app itself, about 2.5 MB, is saved on the first visit, after the first page is up. Larger parts are saved the first time they are used: PDF.js's fonts and character maps, the natural-voice engine, and the starter books.
+- The app itself, about 2.5 MB, is saved on the first visit, after the first page is up. Larger parts are saved the first time they are used: PDF.js's fonts and character maps, the natural-voice and translation engines, and the starter books.
 - A new version downloads in the background, fetching only the files that changed. "A new version of Margin is ready" then offers to reload; the open page keeps its version until then. Nothing is lost by reloading, since everything is saved as it changes.
 - Chrome, Edge, and Android offer **Install Margin as an app** in the library when the browser allows it. On iPhone and iPad, tap Share, then Add to Home Screen. Installed, Margin opens in its own window, and Safari no longer clears its data after seven days without a visit.
-- The service worker (`dist/sw.js`) is written by the build, listing every file with a hash of its content. It only answers requests for Margin's own files and leaves translation, voice downloads, and their caches alone.
+- The service worker (`dist/sw.js`) is written by the build, listing every file with a hash of its content. It only answers requests for Margin's own files and leaves MyMemory, voice and translation model downloads, and their caches alone.
 
 ## Read aloud
 
@@ -123,7 +131,7 @@ Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Bundles `src/` into `dist/`, copies the PDF.js resources, and builds the natural voices' engine into `dist/voice/` |
+| `npm run build` | Bundles `src/` into `dist/`, copies the PDF.js resources, builds the natural voices' engine into `dist/voice/`, and puts the translation engine and models into `dist/translate/` |
 | `npm start` | Serves `dist/` on loopback |
 | `npm run dev` | Builds, then serves |
 | `npm test` | Runs the unit tests in `test/` |
@@ -135,6 +143,8 @@ The browser tests need Chromium for Playwright once: `npx playwright install chr
 
 Rebuild after editing and commit `dist/` with the source. The hosted site serves `dist/` as it is.
 
+The translation models (`dist/translate/models/`, 31 MB) are not committed. The build downloads them from Mozilla's public bucket of Firefox Translations models, checks each file against the SHA-256 hashes in `src/translation-models.js`, and keeps them in `node_modules/.cache/` so they are downloaded once. The GitHub Pages site is the build's output, so it serves them; a copy of the committed `dist/` alone translates with MyMemory only. The browser tests put them in place themselves. `node tools/translation-models.cjs` prints the list from Mozilla's registry. Mozilla's own download address for Firefox refuses other browsers, which is why the site serves the files.
+
 ### Source map
 
 | File | Responsibility |
@@ -144,8 +154,10 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/pdf.js` | PDF.js setup, loading, and drawing a page with its text layer |
 | `src/highlights.js` | Converting between selections and stored text offsets, painting highlights |
 | `src/selection.js` | The Highlight / Translate toolbar and toggling highlights |
-| `src/translation-popup.js` | The translation popup and saving words |
+| `src/translation-popup.js` | The translation popup: choosing the service, offering the model, and saving words |
 | `src/translator.js` | The MyMemory client |
+| `src/translation-models.js` | The translation models, where the build takes them from, and which pairs the device translates |
+| `src/private-translator.js` | Translation on the device: downloading and checking models, and the Bergamot engine in a worker |
 | `src/library.js` | The library drawer: importing, removing, backing up, and restoring books |
 | `src/backup.js` | The backup file: writing it, checking it, and merging it into a library |
 | `src/notebook.js` | The notebook drawer |
@@ -155,7 +167,7 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/natural-speech.js` | The main thread's side of natural voices: the worker, downloads, recent sentences' audio |
 | `src/voice-worker.js` | The natural voices' engine: eSpeak NG phonemes and the Piper model in ONNX Runtime |
 | `src/piper-phonemes.js` | Preparing text for eSpeak and numbering its phonemes as Piper does |
-| `src/licenses/` | Licenses of the speech engine, copied into `dist/voice/` |
+| `src/licenses/` | Licenses of the speech and translation engines, copied into `dist/voice/` and `dist/translate/` |
 | `src/notebook-markdown.js` | Notebook export to Markdown |
 | `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
 | `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
@@ -180,7 +192,7 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover EPUB, text, and Markdown import, library backups (every kind of book written and read back, other files refused, records and pages checked, merging into a library), finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text, phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles.
+Unit tests cover EPUB, text, and Markdown import, the translation models (their list, which pairs the device translates, and the engine copied unmodified), library backups (every kind of book written and read back, other files refused, records and pages checked, merging into a library), finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text, phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles.
 
 The browser tests in `e2e/` run in Chromium on every pull request, and the site is published only when they pass. They check:
 
@@ -194,6 +206,7 @@ The browser tests in `e2e/` run in Chromium on every pull request, and the site 
 - Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Backups: a library with a PDF, an illustrated EPUB, a text book, a starter book, and the sample book, with highlights, a saved word, and places, is backed up in one browser and restored in a fresh one. Every highlight, word, place, and image comes back, and the starter book downloads again. Restoring twice adds nothing, and other files are refused. The browser is asked to keep the library after the first highlight, never on a first visit.
 - Offline: after one visit the app reloads without a connection on the book that was open, and a PDF and an EPUB import and render offline. A new version is offered, downloads only the file that changed, keeps the open page on its version until Reload, then takes over and clears the old files. Chrome finds nothing stopping an install, and every icon has its stated size.
+- Translation on the device, with Mozilla's real models: the first translation offers the 15 MB download, shows its progress, and then translates in the browser; a word and a whole sentence come out in Persian, and Persian comes out in English ("The house is at the end of the street."). Nothing is sent to MyMemory. After a reload without a connection the device still translates. Each direction downloads only its own files, and switching back and forth keeps working. Choosing MyMemory instead is kept; translating online once keeps the device as the service; a pair with no model says so and translates online only when asked.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 
@@ -202,5 +215,7 @@ Checked once by hand: two illustrated Project Gutenberg EPUBs (every image loade
 ## Dependencies
 
 PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The starter books come from Project Gutenberg (<https://www.gutenberg.org>). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.
+
+Translation on the device uses Bergamot Translator (MPL 2.0, <https://github.com/browsermt/bergamot-translator>), unmodified from its npm package, with Mozilla's Firefox Translations models (MPL 2.0). The site serves both in `dist/translate/`, with `LICENSES.txt` and `MPL-2.0.txt`.
 
 Natural voices use ONNX Runtime Web (MIT) and piper-phonemize (MIT) with eSpeak NG, from the `@diffusionstudio/piper-wasm` build. eSpeak NG is licensed under the GPL, version 3 or later: the site serves it as its own files in `dist/voice/`, with `LICENSES.txt` (where its source is) and `GPL-3.0.txt`. To ship Margin under terms that do not allow that, replace the phonemizer. The build keeps only eSpeak's English and Persian dictionaries, 1.3 MB of its 18 MB.

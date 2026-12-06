@@ -3,7 +3,11 @@
  * books, and copies the PDF.js worker and the resources it loads at runtime
  * (character maps, standard fonts and WebAssembly image decoders). The
  * natural voices' worker goes into dist/voice/, with the ONNX Runtime and
- * eSpeak NG files it loads. Last comes the service worker, which lists every
+ * eSpeak NG files it loads, and the translation engine into dist/translate/,
+ * with Mozilla's translation models in dist/translate/models/: these are
+ * downloaded from Mozilla's public bucket (kept in node_modules/.cache so
+ * they are fetched once), checked against src/translation-models.js, and not
+ * committed. Last comes the service worker, which lists every
  * file written with a hash of its content, so the app works offline and a
  * new version only downloads what changed.
  *
@@ -86,6 +90,62 @@ async function buildVoiceWorker() {
   fs.copyFileSync(path.join(root, 'src/licenses/GPL-3.0.txt'), path.join(voice, 'GPL-3.0.txt'));
 }
 
+/** Downloaded translation models, by their compressed SHA-256, so each is fetched once. */
+const MODEL_DOWNLOADS = path.join(root, 'node_modules', '.cache', 'margin-translation-models');
+/** Where the models are served from, relative to dist/. Not committed, and not listed in the service worker. */
+const MODELS_DIRECTORY = 'translate/models/';
+
+const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
+
+/**
+ * Puts each translation model file in `destination` (dist/ by default) as
+ * src/translation-models.js lists it, downloading it from Mozilla's bucket
+ * the first time. A file is used only if its compressed and uncompressed
+ * hashes both match.
+ */
+async function fetchTranslationModels(destination = dist) {
+  const { FILE_TYPES, MODELS, bucketUrl, servedPath } = await import('./src/translation-models.js');
+  const zlib = require('node:zlib');
+  fs.mkdirSync(MODEL_DOWNLOADS, { recursive: true });
+  for (const [key, model] of Object.entries(MODELS)) {
+    for (const type of FILE_TYPES) {
+      const file = model[type];
+      const kept = path.join(MODEL_DOWNLOADS, `${file.gzipSha256}.gz`);
+      if (!fs.existsSync(kept) || sha256(fs.readFileSync(kept)) !== file.gzipSha256) {
+        const url = bucketUrl(key, file);
+        let gzip;
+        try {
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          gzip = Buffer.from(await response.arrayBuffer());
+        } catch (error) {
+          throw new Error(`Could not download the ${key} translation model's ${type} file from ${url}: ${error.message}`);
+        }
+        if (sha256(gzip) !== file.gzipSha256 || sha256(zlib.gunzipSync(gzip)) !== file.sha256) {
+          throw new Error(`The ${key} ${type} file from Mozilla's bucket is not the one src/translation-models.js lists.`);
+        }
+        fs.writeFileSync(`${kept}.part`, gzip);
+        fs.renameSync(`${kept}.part`, kept);
+      }
+      const served = path.join(destination, servedPath(key, file));
+      fs.mkdirSync(path.dirname(served), { recursive: true });
+      fs.copyFileSync(kept, served);
+    }
+  }
+}
+
+/** Copies the translation engine (Bergamot, unmodified) and its license into dist/translate/. */
+function copyTranslationEngine() {
+  const engine = path.join(path.dirname(require.resolve('@browsermt/bergamot-translator/package.json')), 'worker');
+  const translate = path.join(dist, 'translate');
+  fs.mkdirSync(translate, { recursive: true });
+  for (const file of ['translator-worker.js', 'bergamot-translator-worker.js', 'bergamot-translator-worker.wasm']) {
+    fs.copyFileSync(path.join(engine, file), path.join(translate, file));
+  }
+  fs.copyFileSync(path.join(root, 'src/licenses/translation.txt'), path.join(translate, 'LICENSES.txt'));
+  fs.copyFileSync(path.join(root, 'src/licenses/MPL-2.0.txt'), path.join(translate, 'MPL-2.0.txt'));
+}
+
 /** Files that make up the app itself, saved for offline use on the first visit. The rest are saved when first used. */
 const SHELL = [/^index\.html$/, /^app\.(js|css)$/, /^pdf\.worker\.min\.mjs$/, /^manifest\.webmanifest$/, /^icons\//, /^books\/.*\.jpg$/];
 
@@ -98,7 +158,7 @@ function listFiles(directory, prefix = '') {
       : [`${prefix}${entry.name}`]));
 }
 
-const shortHash = data => crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
+const shortHash = data => sha256(data).slice(0, 16);
 
 /**
  * Builds the service worker (src/sw.js) with the list of files it serves:
@@ -109,7 +169,8 @@ async function buildServiceWorker() {
   const files = {};
   if (!checkOnly) {
     for (const file of listFiles(dist)) {
-      if (file !== 'sw.js') files[file] = shortHash(fs.readFileSync(path.join(dist, file)));
+      // The models are kept by the translator in a cache of their own, and are not committed.
+      if (file !== 'sw.js' && !file.startsWith(MODELS_DIRECTORY)) files[file] = shortHash(fs.readFileSync(path.join(dist, file)));
     }
   }
   const shell = Object.keys(files).filter(file => SHELL.some(pattern => pattern.test(file)));
@@ -154,12 +215,14 @@ async function build() {
     fs.cpSync(path.join(pdfjs, directory), path.join(dist, directory), { recursive: true });
   }
   fs.copyFileSync(path.join(pdfjs, 'LICENSE'), path.join(dist, 'PDFJS-LICENSE.txt'));
+  copyTranslationEngine();
+  await fetchTranslationModels();
 
   await buildServiceWorker();
   console.log('Built Margin into dist/');
 }
 
-module.exports = { trimEspeakData };
+module.exports = { fetchTranslationModels, trimEspeakData };
 
 if (require.main === module) {
   build().catch(error => {

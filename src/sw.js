@@ -7,12 +7,12 @@
  * after all of them (VERSION). Installing a version saves the shell in a
  * cache of that name, taking unchanged files from the previous version's
  * cache instead of downloading them again. Other files, such as PDF.js's
- * fonts, the speech engine and the starter books, are saved the first time
- * they are used.
+ * fonts, the speech and translation engines and the starter books, are
+ * saved the first time they are used.
  *
  * Files are answered from the cache first. Only this site's own files are
- * handled; translation, voice downloads and everything else go to the
- * network untouched, and their caches are left alone.
+ * handled; MyMemory, voice and translation model downloads and everything
+ * else go to the network untouched, and their caches are left alone.
  *
  * The first version takes over at once. A later one waits until the reader
  * chooses to reload (the page offers it), so an open page never mixes files
