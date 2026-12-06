@@ -5,8 +5,11 @@
  *   - `books`: small records with each book's title, reading position,
  *     highlights and saved words.
  *   - `files`: each book's content, keyed by book id. For PDFs this is the
- *     original file as an ArrayBuffer; for text and EPUB books it is an array
- *     of pre-rendered HTML pages. The built-in sample book has no entry here.
+ *     original file as an ArrayBuffer; for EPUBs, `{ pages, resources }`:
+ *     pre-rendered HTML pages and their images as Blobs; for text, and EPUBs
+ *     imported before images were supported, an array of HTML pages. The
+ *     sample book has no entry here, and a starter book has none until it
+ *     is first opened.
  *
  * Keeping content apart from the records means saving a reading position
  * never rewrites a large PDF, and startup only loads what the library lists.

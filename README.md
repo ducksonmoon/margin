@@ -25,10 +25,12 @@ Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served s
 ## Read
 
 - Open the library (☰) to add a PDF, EPUB, text, or Markdown file, or to remove a book.
+- Every library starts with two illustrated classics: *Alice's Adventures in Wonderland* and *Pride and Prejudice*. See [Starter books](#starter-books).
 - Double-click a word to translate it. Select a passage to highlight or translate it.
 - Highlight and Translate work on the same selection, in either order. Highlighting keeps the translation open, and also works while a translation is loading or unavailable. Click Highlighted again to remove the highlight.
 - Save translations to your vocabulary, and add your thoughts to highlights in the Notebook.
 - Use the arrow keys to turn pages, and A− / A＋ to change the size. Each book remembers its size.
+- Press Listen (or L) to have the book read aloud. See [Read aloud](#read-aloud).
 - Press F for focus mode. Escape closes the translation or a drawer first, then leaves focus mode.
 - Export the current book's notebook as Markdown.
 
@@ -45,6 +47,32 @@ PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs nee
 EPUBs keep their images, cover, headings, emphasis, lists, tables, figures, and links. The table of contents, footnote references, and back links jump to the right page and place. Each chapter is a page; very long chapter files are split before a heading so page turns stay meaningful. Web links open in a new tab. Pages use Margin's typography, themes, and text size, not the publisher's stylesheet. Scripts, forms, embedded media, fonts, and remote images are left out, so a book never loads anything from the network. DRM-protected EPUBs are not supported.
 
 EPUBs imported before version 0.4 were saved as text only, and the original file was not kept. To see their images, import the file again. The new copy starts without the old copy's highlights.
+
+## Read aloud
+
+Listen reads the open book with the browser's own speech engine, sentence by sentence.
+
+- The sentence being spoken is highlighted, and the page scrolls to keep it in view. At the end of a page it turns the page and keeps going. Your place is saved as it goes.
+- It starts at the top of what is on screen. Select a passage and choose ▷ Listen to start there instead.
+- The player pauses and resumes (also with L), skips back or forward a sentence, and sets the speed and voice. Speed and voice are remembered.
+- It picks the most natural voice the device has for the book's language. That is a neural "Natural" voice in Edge, a Google voice in Chrome, or a Premium, Enhanced, or Siri voice on Apple devices. Download those in the system's speech settings for the best result. Linux browsers often have only robotic voices or none; the player then says so and stops.
+- Abbreviations such as "Mr." and initials do not break a sentence, footnote numbers are skipped, and long sentences are split at a comma so network voices do not cut out.
+- The book's language comes from EPUB metadata, or from the page's script for other files (Persian or English).
+
+Speech stays in the browser and costs nothing. Edge and Chrome may send the text to Microsoft's or Google's speech service for their online voices.
+
+## Starter books
+
+`src/books/` holds two illustrated Project Gutenberg EPUBs, public domain in the USA, with a 90 × 126 cover thumbnail each. The build copies them to `dist/books/`.
+
+| Book | Gutenberg | Pages | Size |
+| --- | --- | --- | --- |
+| *Alice's Adventures in Wonderland*, Lewis Carroll | [#11](https://www.gutenberg.org/ebooks/11) | 15 | 0.2 MB |
+| *Pride and Prejudice*, Jane Austen, illustrated by Hugh Thomson | [#1342](https://www.gutenberg.org/ebooks/1342) | 78 | 25 MB |
+
+- Their records are added to the library at startup. The EPUB is downloaded and imported only the first time a book is opened, so a first visit stays light. After that it lives in IndexedDB like a book the reader added.
+- A starter book the reader removes is not added back. Existing libraries gain the starter books on their next visit.
+- The files are unmodified and keep the Project Gutenberg license inside. `src/starter-books.js` lists each book's title, author, and page count, which show before the first download. `test/starter-books.test.js` checks them against the files.
 
 ## Development
 
@@ -71,13 +99,16 @@ Rebuild after editing and commit `dist/` with the source. The hosted site serves
 | `src/translator.js` | The MyMemory client |
 | `src/library.js` | The library drawer, importing and removing books |
 | `src/notebook.js` | The notebook drawer |
+| `src/read-aloud.js` | Read aloud: the player, speaking, page turns |
+| `src/read-aloud-text.js` | Finding the sentences on a page, and ranking voices |
 | `src/notebook-markdown.js` | Notebook export to Markdown |
 | `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
 | `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
 | `src/import/cover.js` | The cover thumbnail shown in the library |
 | `src/storage.js` | IndexedDB and preferences |
 | `src/state.js` | Shared state, saving, and annotation change events |
-| `src/sample-book.js` | The starter book |
+| `src/sample-book.js` | The sample book |
+| `src/starter-books.js`, `src/books/` | The starter books and downloading them on first use |
 | `src/index.html`, `src/styles/` | The application shell and styles |
 
 ### Storage format
@@ -90,17 +121,19 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover EPUB, text, and Markdown import, notebook export, and the local server's path handling. The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
+Unit tests cover EPUB, text, and Markdown import, finding sentences and choosing voices for read aloud, notebook export, and the local server's path handling. The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. This version was also checked end to end in Chromium:
 
 - Upgrading a version-1 library made by the previous build. Books, highlights, page and scroll positions were all kept.
 - PDF, EPUB, text, and Markdown import, and removing books.
 - An illustrated EPUB: its cover in the library and on the first page, figures, inline images, a table, the table of contents, and footnote links in both directions. Highlights and scroll positions on pages with images survive a reload, and nothing is fetched from outside the app.
 - A text-only EPUB imported by the previous build still opens, with its highlight.
 - Two illustrated Project Gutenberg EPUBs: every image loaded, every internal link reached its target, and decorated first letters showed as drop caps.
+- Read aloud, with a scripted speech engine: reading from the top of the view or from a selection, the most natural voice, pause and resume, speed and voice changes, page turns, scrolling with the text, the end of the book, PDF text, and footnote numbers skipped. With Chromium's real engine and no voices installed, it stops and says so.
+- Starter books: listed with covers on a first visit without downloading anything; downloaded once on first opening; reopened from storage with highlights; not added back after removal; a failed download can be retried; added to a library made by the original build.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 - Highlighting while translation is unavailable.
 
 ## Dependencies
 
-PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.
+PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The starter books come from Project Gutenberg (<https://www.gutenberg.org>). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.

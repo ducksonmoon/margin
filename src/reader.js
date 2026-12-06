@@ -6,8 +6,9 @@ import { clearHighlights, paintHighlights } from './highlights.js';
 import { closePdf, loadPdf, renderPdfPage } from './pdf.js';
 import { SAMPLE_BOOK_ID, SAMPLE_PAGES } from './sample-book.js';
 import { closeSelection } from './selection.js';
+import { downloadStarterBook, isStarterBook } from './starter-books.js';
 import { persist, state } from './state.js';
-import { loadContent, preferences } from './storage.js';
+import { addBook, loadContent, preferences } from './storage.js';
 import { closeTranslation } from './translation-popup.js';
 
 /** Text size of HTML pages at 100% zoom. */
@@ -26,6 +27,7 @@ let pageLoading = false;
 let restoredScrollTop = null;
 /** Object URLs for the open book's images, created as pages need them. */
 const resourceUrls = new Map();
+const renderListeners = [];
 
 const zoomOf = book => book.zoom ?? 1;
 
@@ -42,7 +44,9 @@ export async function openBook(id) {
     content = await loadBookContent(book);
   } catch (error) {
     console.error(error);
-    toast('This book could not be opened. Try an unlocked PDF or another file.');
+    toast(isStarterBook(book)
+      ? 'This book could not be downloaded. Check your connection and try again.'
+      : 'This book could not be opened. Try an unlocked PDF or another file.');
     return;
   }
 
@@ -62,11 +66,28 @@ export async function openBook(id) {
 /** `{ pdf }` with a PDF.js document, or `{ pages, resources }` with HTML pages and their images. */
 async function loadBookContent(book) {
   if (book.id === SAMPLE_BOOK_ID) return { pages: SAMPLE_PAGES };
-  const content = await loadContent(book.id);
+  let content = await loadContent(book.id);
+  if (!content && isStarterBook(book)) content = await importStarterBook(book);
   if (!content) throw new Error(`No stored content for book ${book.id}`);
   if (book.kind === 'pdf') return { pdf: await loadPdf(content) };
   // Text books, and EPUBs imported before images were supported, store only their pages.
   return Array.isArray(content) ? { pages: content } : content;
+}
+
+/** A starter book's first opening: download it, then keep it like a book the reader added. */
+async function importStarterBook(book) {
+  toast(`Downloading “${book.title}”. This happens only once.`);
+  const content = await downloadStarterBook(book);
+  book.total = content.pages.length;
+  book.page = Math.min(book.page, book.total);
+  try {
+    await addBook(book, content);
+  } catch (error) {
+    // Still readable now; it downloads again next time.
+    console.error(error);
+    toast('Could not save this book. Browser storage may be full.');
+  }
+  return content;
 }
 
 function resourceUrl(path) {
@@ -89,6 +110,11 @@ async function loadImages(paper) {
     if (url) image.src = url;
   }
   await Promise.allSettled(images.map(image => image.decode()));
+}
+
+/** Calls `listener()` after each page is rendered, with its highlights and scroll position in place. */
+export function onPageRendered(listener) {
+  renderListeners.push(listener);
 }
 
 /** Renders the open book's current page and restores its highlights and scroll position. */
@@ -128,6 +154,8 @@ export async function renderPage() {
     paintHighlights();
     restoredScrollTop = book.scroll?.[book.page] ?? 0;
     $('scroller').scrollTop = restoredScrollTop;
+    pageLoading = false;
+    for (const listener of renderListeners) listener();
   } catch (error) {
     if (isStale()) return;
     console.error(error);

@@ -18,9 +18,11 @@ import { closeDrawers, initDrawers, isDrawerOpen } from './drawers.js';
 import { paintHighlights } from './highlights.js';
 import { initLibrary, openLibrary, sortBooks } from './library.js';
 import { initNotebook, openNotebook, renderNotebook } from './notebook.js';
+import { initReadAloud, toggleReading } from './read-aloud.js';
 import { goToPage, initReader, openBook } from './reader.js';
 import { createSampleBook, SAMPLE_BOOK_ID } from './sample-book.js';
 import { closeSelection, initSelection, isSelectionActive, refreshHighlightButtons } from './selection.js';
+import { missingStarterBooks } from './starter-books.js';
 import { onAnnotationsChange, state } from './state.js';
 import { loadBooks, openDatabase, preferences, saveBook } from './storage.js';
 import { initTranslationPopup } from './translation-popup.js';
@@ -65,6 +67,7 @@ function handleKeydown(event) {
   if (modified || extendsSelection || isTypingTarget(event.target) || isDrawerOpen() || !state.book) return;
 
   if (event.key === 'f' || event.key === 'F') setFocusMode(!isFocusMode());
+  else if (event.key === 'l' || event.key === 'L') toggleReading();
   else if (event.key === 'ArrowRight') goToPage(state.book.page + 1);
   else if (event.key === 'ArrowLeft') goToPage(state.book.page - 1);
 }
@@ -76,6 +79,7 @@ function initControls() {
   initReader();
   initLibrary();
   initNotebook();
+  initReadAloud();
 
   $('libraryToggle').onclick = openLibrary;
   $('notesToggle').onclick = openNotebook;
@@ -97,10 +101,11 @@ async function loadLibrary() {
     onBlocked: () => toast('Close other Margin tabs to finish updating your library.'),
   });
   const books = await loadBooks();
-  if (!books.some(book => book.id === SAMPLE_BOOK_ID)) {
-    const sample = createSampleBook();
-    await saveBook(sample);
-    books.push(sample);
+  const missing = missingStarterBooks(books);
+  if (!books.some(book => book.id === SAMPLE_BOOK_ID)) missing.unshift(createSampleBook());
+  for (const book of missing) {
+    await saveBook(book);
+    books.push(book);
   }
   state.books = sortBooks(books);
 }

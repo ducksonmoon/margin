@@ -5,13 +5,16 @@ import { openDrawer } from './drawers.js';
 import { createBookFromFile, fileExtension, MAX_BOOK_BYTES, SUPPORTED_EXTENSIONS } from './import/index.js';
 import { openBook } from './reader.js';
 import { SAMPLE_BOOK_ID } from './sample-book.js';
+import { rememberRemoved, STARTER_BOOKS } from './starter-books.js';
 import { state } from './state.js';
 import { addBook, deleteBook } from './storage.js';
 
-/** The sample book first, then books in the order they were added. */
+/** The sample book first, then the starter books, then the reader's books in the order they were added. */
 export function sortBooks(books) {
-  const rank = book => (book.id === SAMPLE_BOOK_ID ? -1 : book.addedAt ?? 0);
-  return [...books].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+  const starterIds = STARTER_BOOKS.map(starter => starter.id);
+  const group = book => (book.id === SAMPLE_BOOK_ID ? 0 : starterIds.includes(book.id) ? 1 : 2);
+  const order = book => (group(book) === 1 ? starterIds.indexOf(book.id) : book.addedAt ?? 0);
+  return [...books].sort((a, b) => group(a) - group(b) || order(a) - order(b) || a.title.localeCompare(b.title));
 }
 
 export function openLibrary() {
@@ -29,7 +32,7 @@ function libraryEntry(book) {
   const id = escapeHtml(book.id);
   const title = escapeHtml(book.title);
   const details = [
-    isSample ? 'STARTER BOOK' : escapeHtml(book.kind.toUpperCase()),
+    isSample ? 'SAMPLE' : escapeHtml(book.kind.toUpperCase()),
     book.author ? escapeHtml(book.author) : '',
     `${book.page} / ${book.total}`,
   ].filter(Boolean).join(' · ');
@@ -89,6 +92,7 @@ async function removeBook(id) {
     toast('Could not remove this book. Try again.');
     return;
   }
+  rememberRemoved(book);
   state.books = state.books.filter(item => item.id !== id);
   if (state.book?.id === id) await openBook(SAMPLE_BOOK_ID);
   renderLibrary();

@@ -16,6 +16,7 @@
         <button id="smaller" aria-label="Smaller text" title="Smaller">A−</button>
         <button id="larger" aria-label="Larger text" title="Larger">A＋</button>
         <span class="separator"></span>
+        <button id="listen" title="Read aloud (L)" aria-pressed="false">▷ <span>Listen</span></button>
         <button id="notesToggle" aria-expanded="false" aria-controls="notesPanel">Notebook</button>
         <button id="theme" title="Change paper theme">◐ <span>Paper</span></button>
         <button id="focus" title="Focus mode (F)">⛶ Focus</button>
@@ -94,6 +95,16 @@
   <div id="selectionbar" hidden role="toolbar" aria-label="Selected text actions">
     <button id="highlight" aria-pressed="false">● Highlight</button>
     <button id="translate">文 Translate</button>
+    <button id="listenSelection" title="Read aloud from here">▷ Listen</button>
+  </div>
+
+  <div id="player" hidden role="toolbar" aria-label="Read aloud">
+    <button id="playerBack" title="Previous sentence" aria-label="Previous sentence"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+    <button id="playerToggle" title="Pause (L)" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg></button>
+    <button id="playerForward" title="Next sentence" aria-label="Next sentence"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button>
+    <select id="playerRate" title="Speed" aria-label="Reading speed"></select>
+    <select id="playerVoice" title="Voice" aria-label="Voice"></select>
+    <button id="playerClose" title="Stop reading" aria-label="Stop reading">✕</button>
   </div>
 
   <div id="toast" role="status"></div>
