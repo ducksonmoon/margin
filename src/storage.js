@@ -1,0 +1,119 @@
+/**
+ * Persistence for the reading library.
+ *
+ * IndexedDB holds two object stores:
+ *   - `books`: small records with each book's title, reading position,
+ *     highlights and saved words.
+ *   - `files`: each book's content, keyed by book id. For PDFs this is the
+ *     original file as an ArrayBuffer; for text and EPUB books it is an array
+ *     of pre-rendered HTML pages. The built-in sample book has no entry here.
+ *
+ * Keeping content apart from the records means saving a reading position
+ * never rewrites a large PDF, and startup only loads what the library lists.
+ *
+ * Small UI preferences live in localStorage.
+ */
+
+const DB_NAME = 'margin-library';
+const DB_VERSION = 2;
+
+let db;
+
+/** Opens (and if needed creates or upgrades) the library database. */
+export async function openDatabase({ onBlocked } = {}) {
+  const request = indexedDB.open(DB_NAME, DB_VERSION);
+  request.onupgradeneeded = event => upgrade(request.result, request.transaction, event.oldVersion);
+  request.onblocked = () => onBlocked?.();
+  db = await settle(request);
+  // Let a newer version of the app in another tab upgrade the database.
+  db.onversionchange = () => db.close();
+}
+
+function upgrade(database, transaction, oldVersion) {
+  if (oldVersion < 1) {
+    database.createObjectStore('books', { keyPath: 'id' });
+  }
+  if (oldVersion < 2) {
+    // Version 1 kept content inside each book record (`data` for PDFs,
+    // `pages` for everything else). Move it into the new `files` store.
+    const files = database.createObjectStore('files');
+    transaction.objectStore('books').openCursor().onsuccess = event => {
+      const cursor = event.target.result;
+      if (!cursor) return;
+      const { data, pages, ...book } = cursor.value;
+      const content = data ?? pages;
+      if (content) {
+        if (book.kind !== 'sample') files.put(content, book.id);
+        cursor.update(book);
+      }
+      cursor.continue();
+    };
+  }
+}
+
+/** Resolves with an IDBRequest's result. */
+function settle(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Runs `work` with the named object stores in one transaction. Resolves once
+ * the transaction commits, with the result of the request `work` returns.
+ */
+function withStores(storeNames, mode, work) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeNames, mode);
+    const stores = [storeNames].flat().map(name => transaction.objectStore(name));
+    const request = work(...stores);
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+export const loadBooks = () =>
+  withStores('books', 'readonly', books => books.getAll());
+
+export const saveBook = book =>
+  withStores('books', 'readwrite', books => books.put(book));
+
+export const loadContent = id =>
+  withStores('files', 'readonly', files => files.get(id));
+
+/** Stores a new book's record and content together. */
+export const addBook = (book, content) =>
+  withStores(['books', 'files'], 'readwrite', (books, files) => {
+    files.put(content, book.id);
+    return books.put(book);
+  });
+
+/** Deletes a book's record, annotations and content. */
+export const deleteBook = id =>
+  withStores(['books', 'files'], 'readwrite', (books, files) => {
+    files.delete(id);
+    return books.delete(id);
+  });
+
+/**
+ * UI preferences in localStorage, under keys prefixed with `margin-`.
+ * Storage can be disabled by the browser; preferences are then not kept.
+ */
+export const preferences = {
+  get(name) {
+    try {
+      return localStorage.getItem(`margin-${name}`);
+    } catch {
+      return null;
+    }
+  },
+  set(name, value) {
+    try {
+      localStorage.setItem(`margin-${name}`, value);
+    } catch {
+      // Preferences are a convenience; the reader works without them.
+    }
+  },
+};

@@ -1,9 +1,103 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Margin — reader</title><link rel="stylesheet" href="/app.css"></head><body>
-<main><header><button id="libraryToggle" title="Open library" aria-expanded="false">☰ <span id="bookname">Margin</span></button><div class="toolbar"><button id="smaller" aria-label="Zoom out">A−</button><button id="larger" aria-label="Zoom in">A＋</button><span class="separator"></span><button id="notesToggle" aria-expanded="false">Notebook</button><button id="theme" title="Change paper theme">◐ <span>Paper</span></button><button id="focus" title="Focus mode (F)">⛶ Focus</button></div></header>
-<div id="scroller"><article id="paper" tabindex="0" aria-label="Book page"></article></div>
-<footer><button id="prev" title="Previous page (left arrow)">←</button><label><input id="pagenum" type="number" min="1" value="1" aria-label="Page number"> <span id="total">/ 3</span></label><button id="next" title="Next page (right arrow)">→</button></footer></main>
-<button id="exitFocus" hidden title="Leave focus mode (Esc)">⛶ Exit focus</button><div id="scrim" hidden></div>
-<aside id="libraryPanel" class="drawer left" hidden aria-label="Library"><div class="drawerheading"><h2>Library <span id="count">1</span></h2><button id="closeLibrary" aria-label="Close library">✕</button></div><button id="import" class="primary">＋ Add a book</button><input id="file" type="file" accept=".pdf,.epub,.txt,.md" hidden><div id="library"></div><small class="storagehint">Saved in this browser.</small></aside>
-<aside id="notesPanel" class="drawer right" hidden aria-label="Notebook"><div class="drawerheading"><div class="tabs"><button class="active" id="notesTab">Notes <span id="notecount">0</span></button><button id="wordsTab">Words</button></div><button id="closeNotes" aria-label="Close notebook">✕</button></div><div id="notes"></div><button id="export">↓ Export notebook</button></aside>
-<section id="translation" hidden role="dialog" aria-label="Word translation"><div class="popupheading"><span id="lookupWord"></span><button id="closeTranslation" aria-label="Close translation">✕</button></div><div id="translationResult" aria-live="polite"></div><div class="selection-actions"><button id="popupHighlight" aria-pressed="false">● Highlight</button><button id="saveWord" hidden>＋ Save word</button></div><details><summary>Language & service</summary><div class="langrow"><select id="source" aria-label="Book language"><option value="en">English</option><option value="de">German</option><option value="fr">French</option><option value="fa">Persian</option></select><span>→</span><select id="target" aria-label="Translation language"><option value="fa">فارسی</option><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="ar">العربية</option></select></div><small>Selected text is sent to MyMemory. Online translation; daily limits apply.</small></details></section>
-<div id="selectionbar" hidden role="toolbar" aria-label="Selected text actions"><button id="highlight" aria-pressed="false">● Highlight</button><button id="translate">文 Translate</button></div><div id="toast" role="status"></div><script src="/app.js" type="module"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A quiet book reader with highlights, notes, and in-place translation.">
+  <title>Margin — reader</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23365c49'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='20' fill='%23fcf7e7' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main>
+    <header>
+      <button id="libraryToggle" title="Open library" aria-expanded="false" aria-controls="libraryPanel">☰ <span id="bookname">Margin</span></button>
+      <div class="toolbar">
+        <button id="smaller" aria-label="Smaller text" title="Smaller">A−</button>
+        <button id="larger" aria-label="Larger text" title="Larger">A＋</button>
+        <span class="separator"></span>
+        <button id="notesToggle" aria-expanded="false" aria-controls="notesPanel">Notebook</button>
+        <button id="theme" title="Change paper theme">◐ <span>Paper</span></button>
+        <button id="focus" title="Focus mode (F)">⛶ Focus</button>
+      </div>
+    </header>
+
+    <div id="scroller">
+      <article id="paper" tabindex="0" aria-label="Book page"></article>
+    </div>
+
+    <footer>
+      <button id="prev" title="Previous page (←)" aria-label="Previous page">←</button>
+      <label><input id="pagenum" type="number" min="1" value="1" aria-label="Page number"> <span id="total">/ 3</span></label>
+      <button id="next" title="Next page (→)" aria-label="Next page">→</button>
+    </footer>
+  </main>
+
+  <button id="exitFocus" hidden title="Leave focus mode (Esc)">⛶ Exit focus</button>
+  <div id="scrim" hidden></div>
+
+  <aside id="libraryPanel" class="drawer left" hidden aria-label="Library">
+    <div class="drawerheading">
+      <h2>Library <span id="count">1</span></h2>
+      <button id="closeLibrary" aria-label="Close library">✕</button>
+    </div>
+    <button id="import" class="primary">＋ Add a book</button>
+    <input id="file" type="file" accept=".pdf,.epub,.txt,.md" hidden>
+    <div id="library"></div>
+    <small class="storagehint">Saved in this browser. PDF, EPUB, text, and Markdown up to 100 MB.</small>
+  </aside>
+
+  <aside id="notesPanel" class="drawer right" hidden aria-label="Notebook">
+    <div class="drawerheading">
+      <div class="tabs">
+        <button class="active" id="notesTab" aria-pressed="true">Notes <span id="notecount">0</span></button>
+        <button id="wordsTab" aria-pressed="false">Words</button>
+      </div>
+      <button id="closeNotes" aria-label="Close notebook">✕</button>
+    </div>
+    <div id="notes"></div>
+    <button id="export">↓ Export notebook</button>
+  </aside>
+
+  <section id="translation" hidden role="dialog" aria-label="Word translation">
+    <div class="popupheading">
+      <span id="lookupWord"></span>
+      <button id="closeTranslation" aria-label="Close translation">✕</button>
+    </div>
+    <div id="translationResult" aria-live="polite"></div>
+    <div class="selection-actions">
+      <button id="popupHighlight" aria-pressed="false">● Highlight</button>
+      <button id="saveWord" hidden>＋ Save word</button>
+    </div>
+    <details>
+      <summary>Language &amp; service</summary>
+      <div class="langrow">
+        <select id="source" aria-label="Book language">
+          <option value="en">English</option>
+          <option value="de">German</option>
+          <option value="fr">French</option>
+          <option value="fa">Persian</option>
+        </select>
+        <span>→</span>
+        <select id="target" aria-label="Translation language">
+          <option value="fa">فارسی</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="es">Español</option>
+          <option value="ar">العربية</option>
+        </select>
+      </div>
+      <small>Selected text is sent to MyMemory. Online translation; daily limits apply.</small>
+    </details>
+  </section>
+
+  <div id="selectionbar" hidden role="toolbar" aria-label="Selected text actions">
+    <button id="highlight" aria-pressed="false">● Highlight</button>
+    <button id="translate">文 Translate</button>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

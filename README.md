@@ -1,6 +1,6 @@
 # Margin
 
-A desktop-focused book reader that gives the page most of the window. Double-click a word for Persian translation without leaving the book, including in focus mode.
+A desktop-focused book reader that gives the page most of the window. Double-click a word for a Persian translation without leaving the book, even in focus mode.
 
 ## Run locally
 
@@ -12,38 +12,78 @@ npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:4318>. The checked-in `dist/` directory can also be served immediately with `npm start`.
+Open <http://127.0.0.1:4318>. The checked-in `dist/` folder can also be served straight away with `npm start`. Set `PORT` or `HOST` to serve elsewhere.
 
 ## Read
 
-- Open the library menu to add a PDF, EPUB, text, or Markdown file.
+- Open the library (☰) to add a PDF, EPUB, text, or Markdown file, or to remove a book.
 - Double-click a word to translate it. Select a passage to highlight or translate it.
-- Use Highlight and Translate on the same selection, in either order. Highlighting keeps the translation open; it also works while translation is loading or unavailable. Click Highlighted again to remove the highlight.
-- Save translations to your vocabulary, or add thoughts to highlights in Notebook.
-- Use the arrow keys to change pages and A− / A＋ to adjust size.
-- Press F for focus mode. Escape closes the translation or drawer first, then leaves focus mode.
+- Highlight and Translate work on the same selection, in either order. Highlighting keeps the translation open, and also works while a translation is loading or unavailable. Click Highlighted again to remove the highlight.
+- Save translations to your vocabulary, and add your thoughts to highlights in the Notebook.
+- Use the arrow keys to turn pages, and A− / A＋ to change the size. Each book remembers its size.
+- Press F for focus mode. Escape closes the translation or a drawer first, then leaves focus mode.
 - Export the current book's notebook as Markdown.
 
-The library and notebook are temporary drawers. Translation appears near the selected word and never exits focus mode or changes the reader's scroll position.
+The library and notebook are temporary drawers. The translation appears next to the selected word. It never leaves focus mode or moves the page.
 
 ## Storage and translation
 
-Books, reading position, highlights, and vocabulary stay in IndexedDB in the current browser. Clearing site data removes them. Local and hosted versions have separate storage. Export notebooks for backup; annotations do not modify the original PDF.
+Books, reading positions, highlights, and vocabulary stay in this browser's IndexedDB. Clearing site data deletes them. Local and hosted versions keep separate libraries. Export notebooks to back them up. Annotations never modify the original file.
 
-Only selected text is sent to MyMemory when translating. Translation needs internet access and is subject to the provider's daily limits. Technical meanings may need interpretation.
+Only the selected text is sent to MyMemory for translation. Translation needs internet access and is subject to the provider's daily limits. Technical terms may need interpretation.
 
-PDF layout, diagrams, and code are preserved with Mozilla PDF.js. Scanned PDFs require OCR elsewhere before selecting text. Password-protected PDFs are not supported. EPUB import is text-only; images and complex layouts are omitted. Markdown is displayed as plain text.
+PDF layout, diagrams, and code are preserved by Mozilla PDF.js. Scanned PDFs need OCR elsewhere before their text can be selected. Password-protected PDFs are not supported. EPUBs are imported as text: images and complex layouts are left out. Markdown shows headings, quotes, code blocks, lists, bold, and italics. Links show as plain text.
 
 ## Development
 
-`app.js` contains reader behavior, `reader.css` the reading layout, and `reader.html` the application shell. `build.cjs` bundles the application and copies PDF resources into `dist/`. `serve.cjs` serves it on loopback only. Run `npm run check` for syntax validation and rebuild after edits.
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Bundles `src/` into `dist/` and copies the PDF.js resources |
+| `npm start` | Serves `dist/` on loopback |
+| `npm run dev` | Builds, then serves |
+| `npm test` | Runs the unit tests in `test/` |
+| `npm run check` | Bundles in memory, checks syntax, and runs the tests |
 
-`.openai/hosting.json` identifies the existing private Sites deployment. A GitHub push does not automatically publish changes to that deployment.
+Rebuild after editing and commit `dist/` with the source. The hosted site serves `dist/` as it is.
+
+### Source map
+
+| File | Responsibility |
+| --- | --- |
+| `src/main.js` | Startup, header controls, keyboard shortcuts, focus mode, theme |
+| `src/reader.js` | Opening books, rendering pages, navigation, zoom, scroll positions |
+| `src/pdf.js` | PDF.js setup, loading, and drawing a page with its text layer |
+| `src/highlights.js` | Converting between selections and stored text offsets, painting highlights |
+| `src/selection.js` | The Highlight / Translate toolbar and toggling highlights |
+| `src/translation-popup.js` | The translation popup and saving words |
+| `src/translator.js` | The MyMemory client |
+| `src/library.js` | The library drawer, importing and removing books |
+| `src/notebook.js` | The notebook drawer |
+| `src/notebook-markdown.js` | Notebook export to Markdown |
+| `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
+| `src/storage.js` | IndexedDB and preferences |
+| `src/state.js` | Shared state, saving, and annotation change events |
+| `src/sample-book.js` | The starter book |
+| `src/index.html`, `src/styles/` | The application shell and styles |
+
+### Storage format
+
+The `margin-library` database (version 2) has two stores. `books` holds small records: title, page, scroll positions, zoom, highlights, and words. `files` holds each book's content, keyed by book id: the original file for PDFs, or rendered HTML pages for other formats. Version 1 kept content inside the records. Opening the app upgrades an existing library in place.
+
+Highlights are stored as character offsets into a page's text. Changing how an existing book renders, including the text of the sample book, would shift its highlights. New import rules only affect books imported afterwards.
+
+`.openai/hosting.json` identifies the existing private Sites deployment. Pushing to GitHub does not publish changes to that deployment.
 
 ## Verification
 
-The current version was checked in the browser for PDF import, persistent highlights and page position, Persian translation inside focus mode, closing translation without a scroll jump, library and notebook drawers, and PDF fitting in an 800-pixel-wide desktop window. The selection flow was also checked for highlight then translate without reselection, translation then highlight without closing the popup, and highlighting while translation cannot run. Automated checks currently cover source syntax and build completion.
+Unit tests cover text and Markdown import, notebook export, and the local server's path handling. This version was also checked end to end in Chromium:
+
+- Upgrading a version-1 library made by the previous build. Books, highlights, page and scroll positions were all kept.
+- PDF, EPUB, text, and Markdown import, and removing books.
+- Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
+- Highlight then translate without reselecting, and translate then highlight without closing the popup.
+- Highlighting while translation is unavailable.
 
 ## Dependencies
 
-PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`; the text layer stylesheet retains its upstream notice.
+PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT). The PDF.js license is included in `dist/PDFJS-LICENSE.txt`, and the text layer stylesheet keeps its upstream notice.
