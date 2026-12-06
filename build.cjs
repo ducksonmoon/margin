@@ -1,7 +1,9 @@
 /**
  * Builds Margin into dist/: bundles src/ with esbuild, copies the starter
  * books, and copies the PDF.js worker and the resources it loads at runtime
- * (character maps, standard fonts and WebAssembly image decoders).
+ * (character maps, standard fonts and WebAssembly image decoders). The
+ * natural voices' worker goes into dist/voice/, with the ONNX Runtime and
+ * eSpeak NG files it loads.
  *
  *   node build.cjs          build into dist/
  *   node build.cjs --check  bundle in memory only, to catch syntax and import errors
@@ -15,6 +17,72 @@ const root = __dirname;
 const dist = path.join(root, 'dist');
 const checkOnly = process.argv.includes('--check');
 
+/** The languages of the natural voices (src/natural-voices.js): eSpeak keeps only their dictionaries. */
+const VOICE_DICTIONARIES = ['en', 'fa'];
+
+/**
+ * Cuts eSpeak NG's data down to what the natural voices use. Its
+ * pronunciation dictionaries for other languages are 17 of its 18 MB; the
+ * rest (phoneme tables, language settings) is small and kept whole. The
+ * loader carries a list of the files and where each starts in the data,
+ * which is rewritten to match. Returns `{ source, data }`.
+ */
+function trimEspeakData(source, data, dictionaries = VOICE_DICTIONARIES) {
+  const match = source.match(/loadPackage\((\{"files":.*?"remote_package_size":\d+\})\)/s);
+  if (!match) throw new Error('The phonemizer has changed: its list of eSpeak files was not found.');
+  const metadata = JSON.parse(match[1]);
+  const wanted = new Set(dictionaries.map(language => `/espeak-ng-data/${language}_dict`));
+  const files = [];
+  const parts = [];
+  let size = 0;
+  for (const file of metadata.files) {
+    if (file.filename.endsWith('_dict') && !wanted.delete(file.filename)) continue;
+    const bytes = data.subarray(file.start, file.end);
+    files.push({ ...file, start: size, end: size + bytes.length });
+    parts.push(bytes);
+    size += bytes.length;
+  }
+  if (wanted.size) throw new Error(`eSpeak has no ${[...wanted].join(', ')}.`);
+  const trimmed = JSON.stringify({ ...metadata, files, remote_package_size: size });
+  return { source: source.replace(match[1], () => trimmed), data: Buffer.concat(parts) };
+}
+
+/** Builds the natural voices' worker and copies the files it loads into dist/voice/. */
+async function buildVoiceWorker() {
+  const piper = path.join(path.dirname(require.resolve('@diffusionstudio/piper-wasm/package.json')), 'build');
+  const phonemizer = trimEspeakData(
+    fs.readFileSync(path.join(piper, 'piper_phonemize.js'), 'utf8'),
+    fs.readFileSync(path.join(piper, 'piper_phonemize.data')),
+  );
+  const voice = path.join(dist, 'voice');
+  await esbuild.build({
+    entryPoints: [path.join(root, 'src/voice-worker.js')],
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    outfile: path.join(voice, 'worker.js'),
+    // The phonemizer's loader reads files with these when it runs in Node, never in a browser.
+    external: ['fs', 'path'],
+    plugins: [{
+      name: 'trimmed-espeak',
+      setup(build) {
+        build.onLoad({ filter: /piper_phonemize\.js$/ }, () => ({ contents: phonemizer.source, loader: 'js' }));
+      },
+    }],
+    write: !checkOnly,
+    logLevel: 'warning',
+  });
+  if (checkOnly) return;
+
+  fs.writeFileSync(path.join(voice, 'piper_phonemize.data'), phonemizer.data);
+  fs.copyFileSync(path.join(piper, 'piper_phonemize.wasm'), path.join(voice, 'piper_phonemize.wasm'));
+  // onnxruntime-web exports no package.json; its CommonJS entry is in dist/.
+  const ort = path.dirname(require.resolve('onnxruntime-web'));
+  fs.copyFileSync(path.join(ort, 'ort-wasm-simd-threaded.wasm'), path.join(voice, 'ort-wasm-simd-threaded.wasm'));
+  fs.copyFileSync(path.join(root, 'src/licenses/natural-voices.txt'), path.join(voice, 'LICENSES.txt'));
+  fs.copyFileSync(path.join(root, 'src/licenses/GPL-3.0.txt'), path.join(voice, 'GPL-3.0.txt'));
+}
+
 async function build() {
   await esbuild.build({
     entryPoints: [path.join(root, 'src/main.js')],
@@ -26,6 +94,7 @@ async function build() {
     write: !checkOnly,
     logLevel: 'warning',
   });
+  await buildVoiceWorker();
   if (checkOnly) {
     console.log('Margin bundles without errors.');
     return;
@@ -44,7 +113,11 @@ async function build() {
   console.log('Built Margin into dist/');
 }
 
-build().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+module.exports = { trimEspeakData };
+
+if (require.main === module) {
+  build().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

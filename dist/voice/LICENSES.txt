@@ -1,0 +1,64 @@
+Natural voices: third-party software in this folder
+====================================================
+
+worker.js bundles the two programs below with Margin's own voice code.
+The voice models themselves are not part of Margin: the reader's browser
+downloads each one from Piper's voice repository on Hugging Face
+(https://huggingface.co/rhasspy/piper-voices) when it is first chosen.
+
+
+ONNX Runtime Web (worker.js, ort-wasm-simd-threaded.wasm)
+---------------------------------------------------------
+https://github.com/microsoft/onnxruntime
+
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+piper-phonemize with eSpeak NG (worker.js, piper_phonemize.wasm, piper_phonemize.data)
+---------------------------------------------------------------------------------------
+The phonemizer is piper-phonemize (MIT, Michael Hansen) built for
+WebAssembly together with eSpeak NG, as published in the npm package
+@diffusionstudio/piper-wasm 1.0.0 (MIT, Konstantin Paulus).
+
+eSpeak NG is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. A copy of the license is in GPL-3.0.txt next to this
+file. Margin's build keeps only the English and Persian dictionaries of its
+data in piper_phonemize.data.
+
+Source code:
+  eSpeak NG (the fork Piper uses)  https://github.com/rhasspy/espeak-ng
+  piper-phonemize                  https://github.com/rhasspy/piper-phonemize
+  WebAssembly build steps          https://github.com/diffusion-studio/piper-wasm
+
+
+Voices Margin offers (downloaded by the browser, not shipped here)
+------------------------------------------------------------------
+  Kristin (en_US)  public domain (LibriVox recordings)
+  Norman (en_US)   public domain (LibriVox recordings)
+  Cori (en_GB)     CC BY 4.0: the voice of Cori Samuel, from the Hi-Fi
+                   Multi-Speaker English TTS dataset by NVIDIA Corporation
+                   (https://www.openslr.org/109/)
+  Amir (fa_IR)     CC0
+  Ganji (fa_IR)    CC0
