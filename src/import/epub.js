@@ -42,8 +42,8 @@ const IMAGE_TYPES = {
   bmp: 'image/bmp',
 };
 
-/** Elements kept as they are. */
-const KEPT = new Set([
+/** Elements kept as they are. The library backup checks restored pages against these too. */
+export const KEPT = new Set([
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'hr', 'br',
   'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'figure', 'figcaption',
   'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',

@@ -101,6 +101,49 @@ export const deleteBook = id =>
   });
 
 /**
+ * Stores what a restored backup brings, `[{ book, content }]`, in one
+ * transaction: either all of it is saved or none of it is.
+ */
+export const restoreBooks = changes =>
+  withStores(['books', 'files'], 'readwrite', (books, files) => {
+    for (const { book, content } of changes) {
+      if (content !== undefined) files.put(content, book.id);
+      books.put(book);
+    }
+  });
+
+let persistence;
+
+/**
+ * Asks the browser to keep the library when the device runs low on space,
+ * instead of clearing it along with other sites' data. Resolves with whether
+ * it will. Chrome and Safari decide from how the site is used and Firefox
+ * asks the reader, so this is called once there is something worth keeping,
+ * and at most once a visit.
+ */
+export function keepLibrary() {
+  persistence ??= (async () => {
+    try {
+      return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    } catch {
+      // No Storage API, or the browser refused: storage stays best-effort.
+      return false;
+    }
+  })();
+  return persistence;
+}
+
+/** `{ kept, bytes }`: whether the library is safe from clearing, and about how much space the site uses. */
+export async function storageStatus() {
+  try {
+    const [kept, estimate] = await Promise.all([navigator.storage.persisted(), navigator.storage.estimate()]);
+    return { kept, bytes: estimate.usage ?? null };
+  } catch {
+    return { kept: false, bytes: null };
+  }
+}
+
+/**
  * UI preferences in localStorage, under keys prefixed with `margin-`.
  * Storage can be disabled by the browser; preferences are then not kept.
  */

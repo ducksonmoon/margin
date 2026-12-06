@@ -45,7 +45,12 @@
     <button id="import" class="primary">＋ Add a book</button>
     <input id="file" type="file" accept=".pdf,.epub,.txt,.md" hidden>
     <div id="library"></div>
-    <small class="storagehint">Saved in this browser. PDF, EPUB, text, and Markdown up to 100 MB.</small>
+    <div class="backup">
+      <button id="backup" title="Save every book, highlight and note to one file">↓ Back up library</button>
+      <button id="restore" title="Add the books and notes from a backup file">↑ Restore</button>
+    </div>
+    <input id="restoreFile" type="file" accept=".zip,application/zip" hidden>
+    <small class="storagehint"><span id="storageStatus">Saved in this browser.</span> PDF, EPUB, text, and Markdown up to 100 MB.</small>
   </aside>
 
   <aside id="notesPanel" class="drawer right" hidden aria-label="Notebook">
