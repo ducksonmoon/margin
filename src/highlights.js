@@ -9,6 +9,7 @@ import { $ } from './dom.js';
 import { state } from './state.js';
 
 const HIGHLIGHT_NAME = 'kept';
+const LOOKUP_NAME = 'lookup';
 
 /** The element whose text the offsets count: the PDF text layer, or the page. */
 export function textRoot() {
@@ -72,4 +73,14 @@ export function paintHighlights() {
 
 export function clearHighlights() {
   CSS.highlights?.clear();
+}
+
+/** Marks a passage the reader is looking up, after a phone's selection of it is cleared. */
+export function markLookup(passage) {
+  const range = rangeFromOffsets(textRoot(), passage.start, passage.end);
+  if (range && CSS.highlights) CSS.highlights.set(LOOKUP_NAME, new Highlight(range));
+}
+
+export function clearLookup() {
+  CSS.highlights?.delete(LOOKUP_NAME);
 }

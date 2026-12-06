@@ -15,6 +15,7 @@
   --highlight: #e8cf6390;
   --link: #2f6b4f;
   --reading: #7fb08f55;
+  --lookup: #8fb4e070;
   /* Reading size of text pages; the reader scales it with zoom. */
   --font: 21px;
 }
@@ -29,6 +30,7 @@ body.night {
   --accent: #56765b;
   --link: #a3c9aa;
   --reading: #6f9f7a66;
+  --lookup: #5f84b866;
 }
 
 /* ------------------------------------------------------------------ */
@@ -419,6 +421,12 @@ footer button {
 /* Painted with the CSS Custom Highlight API (see highlights.js). */
 ::highlight(kept) {
   background: var(--highlight);
+  color: inherit;
+}
+
+/* A passage being translated on a phone, once its selection is cleared (see selection.js). */
+::highlight(lookup) {
+  background: var(--lookup);
   color: inherit;
 }
 

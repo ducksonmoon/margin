@@ -22,6 +22,13 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => site.close());
 
+/**
+ * A phone draws its Copy / Look Up menu beside a selection, above or below
+ * it, and its handles under it: about 64 px either side, over anything a
+ * page shows. True when `bar` is outside that band.
+ */
+const clearOfMenu = (bar, selection) => bar.top >= selection.bottom + 64 || bar.bottom <= selection.top - 64;
+
 async function openPhone(browser, device) {
   const context = await browser.newContext({ ...device });
   await context.addInitScript(DEVICE_SPEECH);
@@ -70,7 +77,7 @@ test('selecting text with a long press shows the toolbar; Highlight and Translat
     const bar = await page.evaluate(() => { const b = document.getElementById('selectionbar'); const r = b.getBoundingClientRect(); return { hidden: b.hidden, top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }; });
     const selection = await page.evaluate(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), text: getSelection().toString() }; });
     check(`${name}: a long-press selection shows the toolbar`, !bar.hidden, JSON.stringify({ bar, selection }));
-    check(`${name}: the toolbar is clear of the selection, its handles and the phone's own menu`, bar.top > selection.bottom + 20 || bar.bottom < selection.top - 50, JSON.stringify({ bar, selection }));
+    check(`${name}: the toolbar is clear of the selection, its handles and the phone's own menu`, clearOfMenu(bar, selection), JSON.stringify({ bar, selection }));
     check(`${name}: the toolbar acts on the whole selection`, selection.text === 'name, every boundary' && !(await page.isDisabled('#highlight')), selection.text);
     await page.screenshot({ path: testInfo.outputPath(`${name}-toolbar.png`) });
 
@@ -83,12 +90,76 @@ test('selecting text with a long press shows the toolbar; Highlight and Translat
 
     await page.touchscreen.tap(20, 300);
     await longPressSelect(page, cdp, 'decision');
-    await page.evaluate(() => getSelection().removeAllRanges());
     await page.tap('#translate');
     await page.waitForFunction(() => document.getElementById('translationResult').textContent.includes('تصمیم'), null, { timeout: 5000 }).catch(() => {});
+    const lookup = await page.evaluate(() => ({ selected: getSelection().toString(), marked: [...(CSS.highlights.get('lookup') ?? [])].map(r => r.toString()) }));
+    check(`${name}: Translate clears the phone's selection, so its menu cannot cover the popup, and marks the passage instead`, lookup.selected === '' && JSON.stringify(lookup.marked) === '["decision"]', JSON.stringify(lookup));
     const popup = await page.evaluate(() => { const t = document.getElementById('translation'); const r = t.getBoundingClientRect(); return { hidden: t.hidden, word: document.getElementById('lookupWord').textContent, result: document.getElementById('translationResult').textContent.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: innerWidth, vh: innerHeight }; });
     check(`${name}: tapping Translate translates the selection`, !popup.hidden && popup.word === 'decision' && popup.result.includes('تصمیم'), JSON.stringify(popup));
     check(`${name}: the translation is on screen`, popup.left >= 0 && popup.right <= popup.vw && popup.top >= 0 && popup.bottom <= popup.vh, JSON.stringify(popup));
+    await page.screenshot({ path: testInfo.outputPath(`${name}-translation.png`) });
+    await page.tap('#closeTranslation');
+    check(`${name}: closing the popup clears the mark`, await page.evaluate(() => !CSS.highlights.has('lookup')));
+    check(`${name}: no page errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+});
+
+/** Scrolls the page so the paragraph holding `word` starts just under the header, mid-screen, or just above the footer. */
+async function placeParagraph(page, word, where) {
+  await page.evaluate(([word, where]) => {
+    const p = [...document.querySelectorAll('#paper p')].find(p => p.textContent.includes(word));
+    const header = document.querySelector('header').getBoundingClientRect().bottom;
+    const footer = document.querySelector('footer').getBoundingClientRect().top;
+    const target = { top: header + 6, middle: (header + footer) / 2, bottom: footer - 44 }[where];
+    document.getElementById('scroller').scrollTop += p.getBoundingClientRect().top - target;
+  }, [word, where]);
+  await page.waitForTimeout(150);
+}
+
+/** Where the toolbar, the selection and the page's edges are. */
+const layout = page => page.evaluate(() => {
+  const box = element => { const r = element.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }; };
+  const player = document.getElementById('player');
+  return {
+    hidden: document.getElementById('selectionbar').hidden,
+    bar: box(document.getElementById('selectionbar')),
+    selection: getSelection().rangeCount ? box(getSelection().getRangeAt(0)) : null,
+    header: Math.round(document.querySelector('header').getBoundingClientRect().bottom),
+    floor: Math.round(Math.min(document.querySelector('footer').getBoundingClientRect().top, player.hidden ? Infinity : player.getBoundingClientRect().top)),
+    width: innerWidth,
+  };
+});
+
+test('wherever the selection is, the toolbar keeps clear of the phone’s own menu', async ({ browser }, testInfo) => {
+  for (const name of ['iPhone 13', 'Pixel 7', 'iPhone SE (320 px)']) {
+    const { context, page, errors } = await openPhone(browser, PHONES[name]);
+    const cdp = await context.newCDPSession(page);
+    for (const [where, word] of [['top', 'Readable'], ['middle', 'Consider'], ['bottom', 'Consider']]) {
+      await page.evaluate(() => getSelection().removeAllRanges());
+      await placeParagraph(page, word, where);
+      await longPressSelect(page, cdp, word);
+      const at = await layout(page);
+      const detail = JSON.stringify(at);
+      check(`${name}, selection at the ${where}: the toolbar shows`, !at.hidden && at.selection, detail);
+      const placed = { top: at.selection.top < at.header + 40, middle: Math.abs((at.selection.top + at.selection.bottom) / 2 - (at.header + at.floor) / 2) < 60, bottom: at.selection.bottom > at.floor - 70 }[where];
+      check(`${name}, selection at the ${where}: the page scrolled the selection there`, placed, detail);
+      check(`${name}, selection at the ${where}: the toolbar is clear of where the phone draws its menu and handles`, clearOfMenu(at.bar, at.selection), detail);
+      check(`${name}, selection at the ${where}: the toolbar is on the page, centred`, at.bar.top >= at.header && at.bar.bottom <= at.floor && Math.abs((at.bar.left + at.bar.right) / 2 - at.width / 2) <= 1, detail);
+      const dockedAtTop = at.bar.bottom < (at.header + at.floor) / 2;
+      check(`${name}, selection at the ${where}: the toolbar docks at the ${where === 'bottom' ? 'top' : 'bottom'}`, dockedAtTop === (where === 'bottom'), detail);
+      await page.screenshot({ path: testInfo.outputPath(`${name}-selection-${where}.png`) });
+    }
+
+    // With the read-aloud player open, the toolbar sits above it.
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await page.tap('#listen');
+    await page.waitForSelector('#player:not([hidden])');
+    await placeParagraph(page, 'Readable', 'middle');
+    await longPressSelect(page, cdp, 'Readable');
+    const withPlayer = await layout(page);
+    check(`${name}: with the player open, the toolbar sits above it`, !withPlayer.hidden && withPlayer.bar.bottom <= withPlayer.floor - 8 && clearOfMenu(withPlayer.bar, withPlayer.selection), JSON.stringify(withPlayer));
+    await page.screenshot({ path: testInfo.outputPath(`${name}-selection-player.png`) });
     check(`${name}: no page errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
