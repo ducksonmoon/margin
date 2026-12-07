@@ -235,7 +235,7 @@ test('natural voices on phones: a voice downloads and reads without waiting betw
 /**
  * Records the voice worker's life: each sentence asked for (`speak`), each
  * one it starts making, which page was shown when, the workers created and
- * terminated, and toasts.
+ * terminated, the threads each load asked for and got, and toasts.
  */
 const WATCH_WORKER = () => {
   window.__speak = [];
@@ -243,6 +243,8 @@ const WATCH_WORKER = () => {
   window.__workers = [];
   window.__terminated = 0;
   window.__toasts = [];
+  window.__loads = [];
+  window.__threads = [];
   const texts = new Map();
   const page = () => Number(document.getElementById('pagenum')?.value);
   const NativeWorker = window.Worker;
@@ -251,12 +253,26 @@ const WATCH_WORKER = () => {
       super(...args);
       if (!String(args[0]).includes('/voice/')) return;
       window.__workers.push(this);
-      this.addEventListener('message', ({ data }) => {
+      // Registered before the app's onmessage, so it can stand in for the worker.
+      this.addEventListener('message', event => {
+        const { data } = event;
+        if (data.type === 'ready' && data.threads > 1 && window.__failThreads) {
+          // A browser that cannot start the engine's threads, when a test asks for one.
+          window.__failThreads = false;
+          event.stopImmediatePropagation();
+          this.dispatchEvent(new MessageEvent('message', { data: { type: 'failed', voice: data.voice, message: 'No threads here (test).', threads: data.threads } }));
+          return;
+        }
         if (data.type === 'started') window.__started.push(texts.get(data.job));
-        if (data.type === 'ready') window.__ready = (window.__ready ?? 0) + 1;
+        if (data.type === 'ready') {
+          window.__ready = (window.__ready ?? 0) + 1;
+          window.__threads.push(data.threads);
+        }
       });
     }
     postMessage(message, ...rest) {
+      if (!window.__workers.includes(this)) return super.postMessage(message, ...rest);
+      if (message?.type === 'load') window.__loads.push(message.threads ?? null);
       if (message?.type === 'speak') {
         texts.set(message.job, message.text);
         window.__speak.push({ text: message.text, page: page() });
@@ -264,7 +280,7 @@ const WATCH_WORKER = () => {
       return super.postMessage(message, ...rest);
     }
     terminate() {
-      window.__terminated += 1;
+      if (window.__workers.includes(this)) window.__terminated += 1;
       return super.terminate();
     }
   };
@@ -344,9 +360,16 @@ test('natural voices keep going: a long read, skips, page turns and a failed eng
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(URL);
   await page.waitForSelector('#paper h1');
+  // Read as from every second visit on: isolated, so on several threads.
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.reload();
+  await page.waitForSelector('#paper h1');
   await page.click('#listen');
   await page.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
   await page.waitForFunction(() => window.__audio.length >= 1, null, { timeout: 120000 });
+  const cores = await page.evaluate(() => navigator.hardwareConcurrency);
+  const threads = Math.min(4, cores);
+  check('in the app the voice runs on every core up to four', await page.evaluate(() => crossOriginIsolated) && JSON.stringify(await page.evaluate(() => window.__threads)) === `[${threads}]`, JSON.stringify({ cores, threads: await page.evaluate(() => window.__threads) }));
 
   // Skipping and pausing while the next sentences are being made: none is made twice.
   await page.click('#playerForward');
@@ -393,8 +416,9 @@ test('natural voices keep going: a long read, skips, page turns and a failed eng
   const before = await audioCount(page);
   await page.evaluate(() => window.__workers.at(-1).dispatchEvent(new ErrorEvent('error', { message: 'out of memory (test)' })));
   await page.waitForFunction(count => window.__audio.length >= count + 2, before, { timeout: 120000 });
-  const workers = await page.evaluate(() => ({ made: window.__workers.length, terminated: window.__terminated, toasts: window.__toasts }));
+  const workers = await page.evaluate(() => ({ made: window.__workers.length, terminated: window.__terminated, threads: window.__threads, toasts: window.__toasts }));
   check('a failed voice engine is replaced, and reading goes on', workers.made === 2 && workers.terminated === 1 && !workers.toasts.some(t => /stopped/i.test(t)), JSON.stringify(workers));
+  check('…on as many threads as before', JSON.stringify(workers.threads) === JSON.stringify([threads, threads]), JSON.stringify(workers.threads));
 
   // A sentence whose audio will not play is skipped.
   const beforeSkip = await audioCount(page);
@@ -435,5 +459,92 @@ test('natural voices keep going: a long read, skips, page turns and a failed eng
     check('listening again loads the voice, from the cache, in a new engine', await page.evaluate(() => window.__workers.length) === 2);
     await context.close();
   }
+  await close(server);
+});
+
+test('natural voices use several cores once Margin is isolated, and one if they cannot', async ({ browser }) => {
+  ({ URL, listen, close } = await origin());
+  const server = await listen(DIST);
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await keepVoiceDownloads(context);
+  await context.addInitScript(DEVICE);
+  await context.addInitScript(WATCH_WORKER);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(URL);
+  await page.waitForSelector('#paper h1');
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+  // Two engines in one page, one held to a single thread, make the same
+  // sentences in turn, so that other work on the machine slows both alike.
+  const sentences = [
+    'Software is read far more often than it is written.',
+    'Every name is a small promise about what a thing does.',
+    'A good function fits in your head, and tells you why it exists.',
+    'When the code is hard to change, the design is telling you something.',
+    'Tests are the first readers of the code, and the most patient ones.',
+    'The goal is to make the next thought easy to follow.',
+  ];
+  const race = sentences => page.evaluate(async sentences => {
+    const voice = 'en_US-kristin-medium';
+    const model = `https://huggingface.co/rhasspy/piper-voices/resolve/a6a610ca99eea18a5730d7db5b46ad129b80d5ac/en/en_US/kristin/medium/${voice}.onnx`;
+    const engine = async threads => {
+      const worker = new Worker('voice/worker.js', { type: 'module' });
+      const reply = (job, send) => new Promise(resolve => {
+        worker.onmessage = ({ data }) => { if (['ready', 'failed'].includes(data.type) || (data.job === job && ['audio', 'error'].includes(data.type))) resolve(data); };
+        worker.postMessage(send);
+      });
+      const loaded = await reply(0, { type: 'load', voice: { id: voice, model, config: `${model}.json` }, threads });
+      if (loaded.type !== 'ready') throw new Error(loaded.message);
+      let job = 0;
+      const result = { threads: loaded.threads, ms: 0, durations: [] };
+      const speak = async (text, timed = true) => {
+        const start = performance.now();
+        const answer = await reply(++job, { type: 'speak', job, voice, text, lang: 'en', rate: 1 });
+        if (answer.type !== 'audio') throw new Error(answer.message);
+        if (!timed) return;
+        result.ms += performance.now() - start;
+        result.durations.push((answer.wav.byteLength - 44) / 2 / 22050);
+      };
+      // The first sentence also starts eSpeak and warms the engine up.
+      await speak('Hello.', false);
+      return { result, speak, stop: () => worker.terminate() };
+    };
+    try {
+      const one = await engine(1);
+      const all = await engine(undefined);
+      for (const text of sentences) {
+        await one.speak(text);
+        await all.speak(text);
+      }
+      one.stop();
+      all.stop();
+      return { isolated: crossOriginIsolated, one: one.result, all: all.result };
+    } catch (error) {
+      return { error: error.message };
+    }
+  }, sentences);
+  const first = await race([]);
+  check('the first visit, which the service worker does not answer, runs the voice on one thread', first.isolated === false && first.all?.threads === 1, JSON.stringify(first));
+  await page.reload();
+  await page.waitForSelector('#paper h1');
+  const { isolated, one, all, error } = await race(sentences);
+  const cores = await page.evaluate(() => navigator.hardwareConcurrency);
+  const seconds = list => list?.map(d => d.toFixed(2)).join(' ');
+  console.log(`Six sentences: ${Math.round(one?.ms)} ms on one thread, ${Math.round(all?.ms)} ms on ${all?.threads} (${cores} cores)`);
+  check('from the next visit Margin is isolated, and the voice runs on every core up to four', isolated === true && one?.threads === 1 && all?.threads === Math.min(4, cores), JSON.stringify({ cores, isolated, one, all, error }));
+  check('…which makes sentences faster', cores < 2 || all?.ms < one?.ms * 0.8, `${Math.round(one?.ms)} ms on one thread, ${Math.round(all?.ms)} ms on ${all?.threads}`);
+  check('…and the same speech: each sentence about as long', all?.durations.length === sentences.length && all.durations.every((d, i) => Math.abs(d - one.durations[i]) <= 0.3 * one.durations[i]), `${seconds(one?.durations)} s → ${seconds(all?.durations)} s`);
+
+  // A browser that cannot start the engine's threads reads on one.
+  await page.evaluate(() => { window.__failThreads = true; });
+  await page.click('#listen');
+  await page.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
+  await page.waitForFunction(() => window.__audio.length >= 2, null, { timeout: 120000 });
+  const fallback = await page.evaluate(() => ({ workers: window.__workers.length, loads: window.__loads, threads: window.__threads, toasts: window.__toasts }));
+  check('if the engine cannot start on several threads, it starts again on one and reads', fallback.workers === 2 && JSON.stringify(fallback.loads) === '[null,1]' && JSON.stringify(fallback.threads) === '[1]' && !fallback.toasts.some(t => /could not|stopped/i.test(t)), JSON.stringify(fallback));
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
   await close(server);
 });

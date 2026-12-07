@@ -7,7 +7,8 @@
  *
  * If the worker fails, as an engine short of memory can on a phone, it is
  * started again: the voice reloads from the browser's cache and the
- * sentences it was making are asked for again.
+ * sentences it was making are asked for again. If the engine cannot start
+ * on several threads, workers from then on use one.
  */
 
 import { NATURAL_VOICES, VOICE_CACHE, voiceFiles } from './natural-voices.js';
@@ -26,6 +27,8 @@ let started = null;
 /** The voice the worker was last asked to load: `{ voice, promise, ready, onProgress, resolve, reject }`. */
 let loading = null;
 let restarts = 0;
+/** Set once the engine failed to start on several threads. */
+let oneThread = false;
 /** `key → Promise<object URL>`, oldest first. */
 const audio = new Map();
 
@@ -90,6 +93,11 @@ function receive(message) {
       loading.resolve();
     }
   } else if (message.type === 'failed' && loading?.voice.id === message.voice) {
+    if (message.threads > 1 && !oneThread) {
+      oneThread = true;
+      restart(new Error(message.message), null);
+      return;
+    }
     loading.reject(new Error(message.message));
     loading = null;
   } else if (message.type === 'started') {
@@ -129,7 +137,7 @@ export function loadVoice(voice, onProgress) {
   load.promise = new Promise((resolve, reject) => Object.assign(load, { resolve, reject }));
   load.promise.catch(() => {});
   loading = load;
-  voiceWorker().postMessage({ type: 'load', voice: { id: voice.id, ...voiceFiles(voice) } });
+  voiceWorker().postMessage({ type: 'load', voice: { id: voice.id, ...voiceFiles(voice) }, ...(oneThread && { threads: 1 }) });
   return load.promise;
 }
 
