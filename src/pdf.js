@@ -10,6 +10,7 @@
  */
 
 import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { inReadingOrder } from './pdf-text.js';
 
 // build.cjs copies the worker and these resources into dist/, next to the
 // bundle. They are resolved from the bundle's own URL so the app also works
@@ -85,6 +86,8 @@ export async function renderPdfPage(pdf, pageNumber, container, { width, zoom, i
 
   const textContent = await page.getTextContent();
   if (isStale()) return null;
+  // Right-to-left lines that the PDF draws backwards are put in reading order.
+  textContent.items = inReadingOrder(textContent.items);
 
   activeRender = page.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
   await Promise.all([

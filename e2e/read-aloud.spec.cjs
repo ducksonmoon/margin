@@ -57,22 +57,29 @@ const reading = page => page.evaluate(() => {
 const spoken = page => page.evaluate(() => window.__spoken.map(item => item.text));
 const lastSpoken = page => page.evaluate(() => window.__spoken.at(-1));
 
+/** Selects `phrase` in the page, which may run across text nodes, as in a PDF that draws each letter on its own. */
 async function selectPhrase(page, phrase) {
   await page.evaluate(phrase => {
     const walker = document.createTreeWalker(document.querySelector('#paper'), NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let text = '';
     while (walker.nextNode()) {
-      const i = walker.currentNode.textContent.indexOf(phrase);
-      if (i >= 0) {
-        const range = document.createRange();
-        range.setStart(walker.currentNode, i);
-        range.setEnd(walker.currentNode, i + phrase.length);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        document.getElementById('paper').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-        return;
-      }
+      nodes.push({ node: walker.currentNode, start: text.length });
+      text += walker.currentNode.textContent;
     }
-    throw new Error('phrase not found: ' + phrase);
+    const i = text.indexOf(phrase);
+    if (i < 0) throw new Error('phrase not found: ' + phrase);
+    const at = offset => {
+      const { node, start } = nodes.findLast(each => each.start <= offset);
+      return [node, offset - start];
+    };
+    const range = document.createRange();
+    range.setStart(...at(i));
+    range.setEnd(...at(i + phrase.length - 1));
+    range.setEnd(range.endContainer, range.endOffset + 1);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.getElementById('paper').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   }, phrase);
   await page.waitForSelector('#selectionbar:not([hidden])');
 }
@@ -260,6 +267,28 @@ test('reading aloud with a scripted speech engine', async ({}, testInfo) => {
   check('the PDF sentence is highlighted', (await reading(page))?.length > 0, JSON.stringify(await reading(page)));
   await page.screenshot({ path: out('listen-pdf.png') });
   await page.click('#playerClose');
+
+  // A Persian PDF that draws its lines backwards: Chrome prints each letter on its own, from left to right
+  await page.setInputFiles('#file', path.join(FIXTURES, 'persian.pdf'));
+  await page.waitForFunction(() => document.getElementById('bookname').textContent === 'persian');
+  await page.waitForSelector('#paper.pdf .textLayer span');
+  // The text layer's lines, as selection and highlights see them.
+  const layer = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector('#paper .textLayer'), NodeFilter.SHOW_ALL);
+    let text = '';
+    while (walker.nextNode()) text += walker.currentNode.nodeName === 'BR' ? '\n' : walker.currentNode.nodeType === Node.TEXT_NODE ? walker.currentNode.textContent : '';
+    return text.split('\n');
+  });
+  check('a Persian PDF drawn backwards gets its text in reading order', layer[0] === 'فصل 1' && layer[1].startsWith('این صفحهٔ 1 کتاب است. خواننده'), JSON.stringify(layer.slice(0, 3)));
+  await page.evaluate(() => { window.__spoken = []; });
+  await page.click('#listen');
+  await page.waitForFunction(() => window.__spoken.length >= 2);
+  const persianSaid = await page.evaluate(() => window.__spoken.slice(0, 2));
+  check('and is read aloud in that order, in Persian', persianSaid[0].text === 'فصل 1 این صفحهٔ 1 کتاب است.' && persianSaid[1].text.startsWith('خواننده ') && persianSaid[0].lang === 'fa' && persianSaid[0].voice === 'Dariush', JSON.stringify(persianSaid));
+  await page.click('#playerClose');
+  await selectPhrase(page, 'کتاب است');
+  check('a Persian phrase in it can be selected for highlighting and translation', await page.isVisible('#selectionbar') && await page.evaluate(() => getSelection().toString()) === 'کتاب است');
+  await page.keyboard.press('Escape');
 
   // Phone layout
   await page.setViewportSize({ width: 390, height: 844 });
