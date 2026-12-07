@@ -41,14 +41,21 @@ async function freePort() {
 
 /**
  * One origin (a free port) that different builds can be served from in
- * turn, so they share the browser's storage: `{ URL, listen(root), close(server) }`.
+ * turn, so they share the browser's storage: `{ URL, listen(root, before?), close(server) }`.
+ * `before(request, response)`, if given, sees each request first, and
+ * answers it itself by returning true.
  */
 async function origin() {
   const port = await freePort();
   return {
     URL: `http://127.0.0.1:${port}/`,
-    listen: root => new Promise(resolve => {
+    listen: (root, before) => new Promise(resolve => {
       const server = createServer(root);
+      if (before) {
+        const [serve] = server.listeners('request');
+        server.removeAllListeners('request');
+        server.on('request', (request, response) => before(request, response) || serve(request, response));
+      }
       server.listen(port, '127.0.0.1', () => resolve(server));
     }),
     close: server => new Promise(resolve => {

@@ -253,16 +253,7 @@ const WATCH_WORKER = () => {
       super(...args);
       if (!String(args[0]).includes('/voice/')) return;
       window.__workers.push(this);
-      // Registered before the app's onmessage, so it can stand in for the worker.
-      this.addEventListener('message', event => {
-        const { data } = event;
-        if (data.type === 'ready' && data.threads > 1 && window.__failThreads) {
-          // A browser that cannot start the engine's threads, when a test asks for one.
-          window.__failThreads = false;
-          event.stopImmediatePropagation();
-          this.dispatchEvent(new MessageEvent('message', { data: { type: 'failed', voice: data.voice, message: 'No threads here (test).', threads: data.threads } }));
-          return;
-        }
+      this.addEventListener('message', ({ data }) => {
         if (data.type === 'started') window.__started.push(texts.get(data.job));
         if (data.type === 'ready') {
           window.__ready = (window.__ready ?? 0) + 1;
@@ -537,14 +528,40 @@ test('natural voices use several cores once Margin is isolated, and one if they 
   check('…which makes sentences faster', cores < 2 || all?.ms < one?.ms * 0.8, `${Math.round(one?.ms)} ms on one thread, ${Math.round(all?.ms)} ms on ${all?.threads}`);
   check('…and the same speech: each sentence about as long', all?.durations.length === sentences.length && all.durations.every((d, i) => Math.abs(d - one.durations[i]) <= 0.3 * one.durations[i]), `${seconds(one?.durations)} s → ${seconds(all?.durations)} s`);
 
-  // A browser that cannot start the engine's threads reads on one.
-  await page.evaluate(() => { window.__failThreads = true; });
-  await page.click('#listen');
-  await page.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
-  await page.waitForFunction(() => window.__audio.length >= 2, null, { timeout: 120000 });
-  const fallback = await page.evaluate(() => ({ workers: window.__workers.length, loads: window.__loads, threads: window.__threads, toasts: window.__toasts }));
-  check('if the engine cannot start on several threads, it starts again on one and reads', fallback.workers === 2 && JSON.stringify(fallback.loads) === '[null,1]' && JSON.stringify(fallback.threads) === '[1]' && !fallback.toasts.some(t => /could not|stopped/i.test(t)), JSON.stringify(fallback));
-  check('no page errors', errors.length === 0, errors.join(' | '));
   await context.close();
   await close(server);
+
+  // ---------------- A thread that does not start ----------------
+  // Safari can fail to start the engine's threads (WebKit bug 322883), and
+  // the engine would then wait for them forever. Here the server isolates
+  // the page itself, with no service worker, so that it can fail the
+  // threads' scripts or never send them.
+  let threadScripts = 'fail';
+  const isolating = await listen(DIST, (request, response) => {
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    if (!request.url.includes('ort-wasm-simd-threaded.mjs?thread=')) return false;
+    if (threadScripts === 'fail') response.writeHead(404).end();
+    return true;
+  });
+  const plain = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1200, height: 800 } });
+  await keepVoiceDownloads(plain);
+  await plain.addInitScript(DEVICE);
+  await plain.addInitScript(WATCH_WORKER);
+  const reader = await plain.newPage();
+  reader.on('pageerror', error => errors.push(error.message));
+  for (const [mode, what] of [['fail', 'fails to load'], ['never come', 'never comes']]) {
+    threadScripts = mode;
+    await reader.goto(URL);
+    await reader.waitForSelector('#paper h1');
+    const startedAt = Date.now();
+    await reader.click('#listen');
+    await reader.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
+    await reader.waitForFunction(() => window.__audio.length >= 2, null, { timeout: 120000 });
+    const fallback = await reader.evaluate(() => ({ isolated: crossOriginIsolated, workers: window.__workers.length, loads: window.__loads, threads: window.__threads, toasts: window.__toasts }));
+    check(`if a thread’s script ${what}, the engine starts again on one thread and reads`, fallback.isolated && fallback.workers === 2 && JSON.stringify(fallback.loads) === '[null,1]' && JSON.stringify(fallback.threads) === '[1]' && !fallback.toasts.some(t => /could not|stopped/i.test(t)), JSON.stringify({ ...fallback, seconds: Math.round((Date.now() - startedAt) / 1000) }));
+  }
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await plain.close();
+  await close(isolating);
 });

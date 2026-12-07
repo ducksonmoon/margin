@@ -10,6 +10,11 @@ const MAX_UTTERANCE = 200;
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote, pre, figcaption, caption, td, th, div';
 /** A piece ending like this is not the end of a sentence ("Mr. Bennet", "J. Watson"). */
 const ABBREVIATION = /(?:^|[\s“"‘'([])(?:Mr|Mrs|Ms|Mx|Dr|St|Mt|Prof|Sr|Jr|Capt|Col|Gen|Gov|Lt|Rev|Hon|Sgt|Fr|No|Vol|Fig|vs|[A-Z])\.$/;
+/**
+ * One Persian or Arabic letter and a full stop is an initial ("ج. ک.
+ * رولینگ") or part of an abbreviation ("ه.ش."), never a sentence's end.
+ */
+const ARABIC_INITIAL = /(?:^|[\s«"(.])(?=\p{L})\p{Script=Arabic}\.$/u;
 
 const segmenters = new Map();
 
@@ -36,12 +41,13 @@ export function splitSentences(text, lang = 'en') {
   const segmenter = segmenterFor(lang);
   const pieces = segmenter
     ? [...segmenter.segment(text)].map(({ index, segment }) => ({ start: index, end: index + segment.length }))
-    : [...text.matchAll(/[^.!?…]+(?:[.!?…]+["'”’)\]]*|$)\s*/g)].map(({ index, 0: match }) => ({ start: index, end: index + match.length }));
+    : [...text.matchAll(/[^.!?؟…]+(?:[.!?؟…]+["'”’)\]»]*|$)\s*/g)].map(({ index, 0: match }) => ({ start: index, end: index + match.length }));
 
   const sentences = [];
   for (const piece of pieces) {
     const previous = sentences.at(-1);
-    if (previous && ABBREVIATION.test(text.slice(previous.start, previous.end).trimEnd())) previous.end = piece.end;
+    const ending = previous && text.slice(previous.start, previous.end).trimEnd();
+    if (previous && (ABBREVIATION.test(ending) || ARABIC_INITIAL.test(ending))) previous.end = piece.end;
     else sentences.push({ ...piece });
   }
   return sentences
@@ -61,7 +67,8 @@ function splitLong(text, { start, end }) {
   while (end - start > MAX_UTTERANCE) {
     const window = text.slice(start, start + MAX_UTTERANCE);
     let cut = 0;
-    for (const match of window.matchAll(/[,;:—–)](?=\s)/g)) cut = match.index + 1;
+    // Persian and Arabic have a comma and a semicolon of their own.
+    for (const match of window.matchAll(/[,;:—–)،؛](?=\s)/g)) cut = match.index + 1;
     if (cut < MAX_UTTERANCE / 3) cut = window.lastIndexOf(' ');
     if (cut < MAX_UTTERANCE / 3) cut = MAX_UTTERANCE;
     parts.push(trim(text, { start, end: start + cut }));
