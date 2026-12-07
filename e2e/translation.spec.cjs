@@ -115,6 +115,8 @@ test('text is translated on the device after one download, and then offline', as
   await context.setOffline(true);
   await page.reload();
   await page.waitForSelector('#paper h1');
+  // From here the page is cross-origin isolated, as from every second visit.
+  check('after a reload the page is cross-origin isolated', await page.evaluate(() => crossOriginIsolated));
   await translate(page, 'boundary');
   const offline = await result(page, 'fa');
   check('offline, the device still translates', PERSIAN.test(offline), offline);

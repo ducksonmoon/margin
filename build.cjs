@@ -68,6 +68,9 @@ async function buildVoiceWorker() {
     format: 'esm',
     minify: true,
     outfile: path.join(voice, 'worker.js'),
+    // ONNX Runtime's engine stays a file of its own, ort-wasm-simd-threaded.mjs:
+    // its threads are workers that load it, and they must not load this worker.
+    conditions: ['onnxruntime-web-use-extern-wasm'],
     // The phonemizer's loader reads files with these when it runs in Node, never in a browser.
     external: ['fs', 'path'],
     plugins: [{
@@ -85,7 +88,7 @@ async function buildVoiceWorker() {
   fs.copyFileSync(path.join(piper, 'piper_phonemize.wasm'), path.join(voice, 'piper_phonemize.wasm'));
   // onnxruntime-web exports no package.json; its CommonJS entry is in dist/.
   const ort = path.dirname(require.resolve('onnxruntime-web'));
-  fs.copyFileSync(path.join(ort, 'ort-wasm-simd-threaded.wasm'), path.join(voice, 'ort-wasm-simd-threaded.wasm'));
+  for (const file of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) fs.copyFileSync(path.join(ort, file), path.join(voice, file));
   fs.copyFileSync(path.join(root, 'src/licenses/natural-voices.txt'), path.join(voice, 'LICENSES.txt'));
   fs.copyFileSync(path.join(root, 'src/licenses/GPL-3.0.txt'), path.join(voice, 'GPL-3.0.txt'));
 }

@@ -34,6 +34,7 @@ test('after one visit Margin opens, imports and reads without a connection', asy
   await page.goto(URL);
   await page.waitForSelector('#paper h1');
   await controlled(page);
+  check('the first visit is not cross-origin isolated: the service worker did not answer it', await page.evaluate(() => crossOriginIsolated) === false);
   const [saved] = await appCaches(page);
   const shell = ['/index.html', '/app.js', '/app.css', '/pdf.worker.min.mjs', '/manifest.webmanifest', '/icons/icon-192.png'];
   check('the first visit saves the app for offline use', saved && shell.every(file => saved.files.includes(file)), JSON.stringify(saved?.files));
@@ -51,6 +52,8 @@ test('after one visit Margin opens, imports and reads without a connection', asy
   await page.waitForFunction(() => document.getElementById('bookname').textContent === "Alice's Adventures in Wonderland");
   await page.waitForFunction(() => document.querySelector('#paper img')?.naturalWidth > 0);
   check('offline, Margin opens on the last book', true);
+  // What follows runs isolated, as Margin does from the second visit on.
+  check('the service worker makes the page cross-origin isolated, for the voices’ threads', await page.evaluate(() => crossOriginIsolated));
 
   await page.setInputFiles('#file', path.join(FIXTURES, 'test-book.pdf'));
   await page.waitForSelector('#paper.pdf .textLayer span');

@@ -14,6 +14,10 @@
  * handled; MyMemory, voice and translation model downloads and everything
  * else go to the network untouched, and their caches are left alone.
  *
+ * Every file it answers with says the page is cross-origin isolated (see
+ * ISOLATION), which GitHub Pages cannot say itself: that is what lets the
+ * natural voices use several cores.
+ *
  * The first version takes over at once. A later one waits until the reader
  * chooses to reload (the page offers it), so an open page never mixes files
  * from two versions.
@@ -24,6 +28,17 @@
 const PREFIX = 'margin-app-';
 const CACHE = `${PREFIX}${VERSION}`;
 const HASH_HEADER = 'X-Margin-Hash';
+
+/**
+ * A page and its workers sent with these are cross-origin isolated, and may
+ * run WebAssembly threads (the natural voices' engine). They are added as
+ * files are answered, not saved with them, so the first visit, which the
+ * service worker does not answer yet, stays single-threaded until the next.
+ * Margin loads only its own files; the other sites it reaches (MyMemory, the
+ * voice and translation downloads) are asked with CORS, which isolation
+ * allows.
+ */
+const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
 const scope = new URL(self.registration.scope);
 const urlOf = path => new URL(path, scope).href;
@@ -98,16 +113,25 @@ self.addEventListener('message', event => {
   if (event.data?.type === 'update') self.skipWaiting();
 });
 
+/** `response` with the ISOLATION headers. */
+function isolated(response) {
+  // An opaque or failed response cannot be copied, and is no page or worker.
+  if (response.status === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(ISOLATION)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 /** A file from the cache, or from the network, saved for next time. */
 async function respond(event, path) {
   const cache = await caches.open(CACHE);
   const saved = await cache.match(urlOf(path));
-  if (saved) return saved;
+  if (saved) return isolated(saved);
   const response = await fetch(event.request);
   if (response.status === 200) {
     event.waitUntil(marked(response.clone(), FILES[path]).then(copy => cache.put(urlOf(path), copy)).catch(() => {}));
   }
-  return response;
+  return isolated(response);
 }
 
 self.addEventListener('fetch', event => {

@@ -4,13 +4,20 @@
  * cache, turns each sentence into phonemes with eSpeak NG, and runs the
  * model with ONNX Runtime (WebAssembly) to make the audio.
  *
+ * The model runs on several threads when the page is cross-origin isolated,
+ * which the service worker makes it (see sw.js): about three times faster
+ * on four cores.
+ *
  * Messages in:
- *   { type: 'load', voice: { id, model, config } }   download if needed, then load
+ *   { type: 'load', voice: { id, model, config }, threads? }
+ *                                                    download if needed, then load;
+ *                                                    `threads` caps the engine's (first load only)
  *   { type: 'speak', job, voice, text, lang, rate }  make one sentence's audio
  *   { type: 'cancel' }                               drop sentences not started, without a reply
  * Messages out:
  *   { type: 'progress', voice, loaded, total }   while downloading
- *   { type: 'ready', voice } | { type: 'failed', voice, message }
+ *   { type: 'ready', voice, threads }
+ *   { type: 'failed', voice, message, threads }   `threads` set if the engine itself failed
  *   { type: 'started', job }                    a sentence is being made
  *   { type: 'audio', job, wav } | { type: 'error', job, message }
  */
@@ -20,7 +27,10 @@ import createPiperPhonemize from '@diffusionstudio/piper-wasm/build/piper_phonem
 import { VOICE_CACHE } from './natural-voices.js';
 import { phonemeIds, prepareText } from './piper-phonemes.js';
 
-// Threads need a cross-origin isolated page, which GitHub Pages cannot serve.
+// Every core up to four: on four cores a sentence takes 0.19 of its length
+// to make on one thread, 0.10 on two, 0.075 on three and 0.06 on four, and
+// the page has little else to do while reading. Read when the first model
+// loads.
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 const post = (message, transfer) => self.postMessage(message, transfer ?? []);
@@ -139,7 +149,12 @@ async function loadVoice({ id, model, config }) {
     fetchOnce(model, (loaded, total) => post({ type: 'progress', voice: id, loaded, total })),
     phonemizer ??= startPhonemizer(),
   ]);
-  const session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
+  let session;
+  try {
+    session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
+  } catch (error) {
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { threads: ort.env.wasm.numThreads });
+  }
   const previous = voice;
   voice = { id, config: settings, session };
   await previous?.session.release();
@@ -219,11 +234,12 @@ async function work() {
 self.onmessage = ({ data }) => {
   if (data.type === 'load') {
     const id = data.voice.id;
+    if (data.threads) ort.env.wasm.numThreads = Math.min(ort.env.wasm.numThreads, data.threads);
     loading = loading.then(() => loadVoice(data.voice)).then(
-      () => post({ type: 'ready', voice: id }),
+      () => post({ type: 'ready', voice: id, threads: ort.env.wasm.numThreads }),
       error => {
         console.error('Natural voice failed to load:', error);
-        post({ type: 'failed', voice: id, message: error?.message ?? String(error) });
+        post({ type: 'failed', voice: id, message: error?.message ?? String(error), threads: error?.threads });
       },
     );
   } else if (data.type === 'speak') {
