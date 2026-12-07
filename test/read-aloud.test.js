@@ -35,6 +35,21 @@ describe('splitting text into sentences', () => {
   test('Persian text', () => {
     assert.deepEqual(spoken('کتاب خوب است. خواندن آن آسان است؟ بله.', 'fa'), ['کتاب خوب است.', 'خواندن آن آسان است؟', 'بله.']);
   });
+
+  test('Persian initials and abbreviations do not end a sentence, but a number does', () => {
+    assert.deepEqual(spoken('ج. ک. رولینگ نویسنده است. او شاد است.', 'fa'), ['ج. ک. رولینگ نویسنده است.', 'او شاد است.']);
+    assert.deepEqual(spoken('در سال ۱۳۰۰ ه.ش. شهر کوچک بود. اکنون بزرگ است.', 'fa'), ['در سال ۱۳۰۰ ه.ش. شهر کوچک بود.', 'اکنون بزرگ است.']);
+    assert.deepEqual(spoken('صفحهٔ ۵. سپس صفحهٔ ۶.', 'fa'), ['صفحهٔ ۵.', 'سپس صفحهٔ ۶.']);
+  });
+
+  test('a long Persian sentence is cut after a Persian comma or semicolon', () => {
+    const text = `${'کلمه '.repeat(25)}و سپس، ${'دیگر '.repeat(25)}و آنگاه؛ ${'پایان '.repeat(10)}است.`;
+    const parts = spoken(text, 'fa');
+    assert.ok(parts.length > 1);
+    assert.ok(parts.every(part => part.length <= 200));
+    assert.ok(parts[0].endsWith('سپس،'), parts[0]);
+    assert.equal(parts.join(' ').replace(/\s+/g, ' '), text.replace(/\s+/g, ' '));
+  });
 });
 
 describe('sentences on a page', () => {

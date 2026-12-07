@@ -98,6 +98,26 @@ describe('preparing text for eSpeak', () => {
     assert.equal(prepareText('Neither do I. But she did.', 'en'), 'Neither do I. But she did.');
     assert.equal(prepareText('آقای Mr. احمدی', 'fa'), 'آقای Mr. احمدی');
   });
+
+  test('Persian numbers: separators, decimals and years are said as a reader says them', () => {
+    assert.equal(prepareText('قیمت ۱۲٬۵۰۰ تومان و ۱٬۲۳۴٬۵۶۷ نفر', 'fa'), 'قیمت ۱۲۵۰۰ تومان و ۱۲۳۴۵۶۷ نفر');
+    assert.equal(prepareText('نرخ ۲٫۵ درصد', 'fa'), 'نرخ ۲ ممیز ۵ درصد');
+    assert.equal(prepareText('در سال ۱۳۵۷ و ۱۰۰۰ و 1965 و ١٠٢٥.', 'fa'), 'در سال هزارُ 357 و هزار و هزارُ 965 و هزارُ 25.');
+    // Not part of a longer number, a date, a time or a decimal.
+    assert.equal(prepareText('شماره ۱۲۳۴۵ و ۲۵۰۰ و ۱۴۰۲/۰۵/۱۲ و ۱۰:۱۵ و 0.1234', 'fa'), 'شماره ۱۲۳۴۵ و ۲۵۰۰ و ۱۴۰۲/۰۵/۱۲ و ۱۰:۱۵ و 0.1234');
+  });
+
+  test('Persian numbers ending in 001 to 099 give their thousands apart', () => {
+    assert.equal(prepareText('سال ۲۰۲۴ و ۱۲٬۰۰۵ و 3050 و ١٠٠٠٠٥٠ نفر', 'fa'), 'سال 2000 ُ24 و 12000 ُ5 و 3000 ُ50 و 1000000 ُ50 نفر');
+    assert.equal(prepareText('۱۲۰۰۵٫۵ و ۱۰۲۴', 'fa'), '12000 ُ5 ممیز ۵ و هزارُ 24');
+    // Round hundreds, numbers under a thousand, leading zeros, dates and decimals stay as they are.
+    assert.equal(prepareText('۲۰۰۰ و ۲۱۰۰ و ۳۰۵ و ۰۰۲۴ و ۱۴۰۲/۰۱/۰۵ و 2005.5', 'fa'), '۲۰۰۰ و ۲۱۰۰ و ۳۰۵ و ۰۰۲۴ و ۱۴۰۲/۰۱/۰۵ و 2005.5');
+  });
+
+  test('Persian calendar abbreviations are said in words', () => {
+    assert.equal(prepareText('در ۱۲۰۰ ه.ش. و ۵۰۰ ق.م. و ۱۴۴۵ ه. ق', 'fa'), 'در هزارُ 200 هجری شمسی و ۵۰۰ قبل از میلاد و هزارُ 445 هجری قمری');
+    assert.equal(prepareText('شهر و هم‌چنین مقاله', 'fa'), 'شهر و هم‌چنین مقاله');
+  });
 });
 
 describe('phoneme ids', () => {
@@ -172,6 +192,21 @@ describe("trimming eSpeak's data", () => {
       for (const [voice, text] of [['en', 'It is a truth universally acknowledged.'], ['en-us', 'Curiouser and curiouser!'], ['en-gb-x-rp', 'A neighbourhood.'], ['fa', 'امروز هوا خیلی خوب است.']]) {
         assert.deepEqual(trimmed(text, voice), full(text, voice), voice);
       }
+    });
+
+    test('reads prepared Persian numbers as a reader would', async () => {
+      const phonemize = await loadPhonemizer(directory);
+      const said = text => phonemize(prepareText(text, 'fa'), 'fa').phonemes.join('');
+      // "davazdah hezâr o pânsad", not "davazdah virgul pânsad"
+      assert.match(said('۱۲٬۵۰۰'), /hezˈɑro pˈɑnsad/);
+      assert.doesNotMatch(said('۱۲٬۵۰۰'), /virɡul/);
+      // "do momayyez panj", not "do virgul panj"
+      assert.match(said('۲٫۵'), /momˈajjez/);
+      // "hezâr-o sisad-o panjâh-o haft", not "yek hezâr…"
+      assert.match(said('سال ۱۳۵۷'), /^sˈɑl hˈezɑrˌo sˌisadˌo pandʒɑhˈohaft$/);
+      // "do hezâr o bist-o chahâr", not "do hezâr-o o bist-o chahâr"
+      assert.match(said('سال ۲۰۲۴'), /^sˈɑl do hˈezɑr ˈo bˌistotʃˈɑhɑr$/);
+      assert.match(said('۱۲۰۰ ه.ش.'), /hˈedʒri ʃˈamsi/);
     });
   });
 });

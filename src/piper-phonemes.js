@@ -28,12 +28,53 @@ function romanToNumber(numeral) {
 
 const baseLanguage = lang => (lang ?? '').toLowerCase().split(/[-_]/)[0];
 
+/** A digit as Persian text writes it: Latin, Persian, or Arabic-Indic. */
+const DIGIT = '[0-9۰-۹٠-٩]';
+const latinDigits = digits => digits.replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x0660);
 /**
- * Smooths over what eSpeak reads badly in English books: titles and
+ * A number from 1000 to 1999 on its own, such as a year: eSpeak reads ۱۳۵۷
+ * as "yek hezâr o sisad…" ("one thousand…"), where a reader says "hezâr o
+ * sisad…". Not part of a longer number, a decimal, a date or a time.
+ */
+const THOUSAND_AND = new RegExp(`(?<!${DIGIT}|${DIGIT}[.,/:٫٬])[1۱١](${DIGIT}{3})(?!${DIGIT}|[.,/:٫٬]${DIGIT})`, 'g');
+/**
+ * A number of thousands or more that ends in 001 to 099, such as ۲۰۲۴:
+ * eSpeak says "do hezâr-o o bist-o chahâr", one "o" too many. Its thousands
+ * and the rest are given apart. Not part of a decimal, a date or a time.
+ */
+const ZERO_HUNDREDS = new RegExp(`(?<!${DIGIT}|${DIGIT}[.,/:٫٬])([1-9۱-۹١-٩]${DIGIT}*)[0۰٠](${DIGIT}{2})(?!${DIGIT}|[.,/:٫٬]${DIGIT})`, 'g');
+/** Abbreviations eSpeak would spell out letter by letter. */
+const PERSIAN_ABBREVIATIONS = [
+  [/(?<!\p{L})ه\.\s?ش(?:\.|(?!\p{L}))/gu, 'هجری شمسی'],
+  [/(?<!\p{L})ه\.\s?ق(?:\.|(?!\p{L}))/gu, 'هجری قمری'],
+  [/(?<!\p{L})ق\.\s?م(?:\.|(?!\p{L}))/gu, 'قبل از میلاد'],
+];
+
+/**
+ * Smooths over what eSpeak reads badly in Persian: the thousands separator
+ * (۱۲٬۵۰۰ was "twelve comma five hundred"), the decimal separator (۲٫۵ was
+ * "two comma five"; it is "momayyez"), years, numbers such as ۲۰۲۴, and the
+ * calendar abbreviations ه.ش. ه.ق. ق.م.
+ */
+function preparePersian(text) {
+  let prepared = text
+    .replace(new RegExp(`(${DIGIT})٬(?=${DIGIT})`, 'g'), '$1')
+    .replace(new RegExp(`(${DIGIT})٫(?=${DIGIT})`, 'g'), '$1 ممیز ')
+    // The damma makes eSpeak say "hezâr-o", as a reader does, not "hezâr va".
+    .replace(THOUSAND_AND, (match, rest) => (Number(latinDigits(rest)) ? `هزارُ ${Number(latinDigits(rest))}` : 'هزار'))
+    .replace(ZERO_HUNDREDS, (match, thousands, rest) => (Number(latinDigits(rest)) ? `${latinDigits(thousands)}000 ُ${Number(latinDigits(rest))}` : match));
+  for (const [abbreviation, words] of PERSIAN_ABBREVIATIONS) prepared = prepared.replace(abbreviation, words);
+  return prepared;
+}
+
+/**
+ * Smooths over what eSpeak reads badly: in English books, titles and
  * initials do not end a sentence, chapter numbers are numbers, and "vs."
- * and "No. 5" are said in words. Other languages pass through unchanged.
+ * and "No. 5" are said in words; in Persian, see preparePersian. Other
+ * languages pass through unchanged.
  */
 export function prepareText(text, lang) {
+  if (baseLanguage(lang) === 'fa') return preparePersian(text);
   if (baseLanguage(lang) !== 'en') return text;
   return text
     .replace(TITLE, '$1')
