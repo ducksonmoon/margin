@@ -120,6 +120,9 @@ async function makeFixtures(browser, dir) {
   const pages = [1, 2, 3].map(n => `<section style="page-break-after:always;font:18px Georgia"><h1>Chapter ${n}</h1><p>This is page ${n} of the test document. Readers highlight meaningful sentences and translate unfamiliar words like serendipity.</p></section>`).join('');
   await page.setContent(`<html><body>${pages}</body></html>`);
   await page.pdf({ path: path.join(out, 'test-book.pdf'), format: 'A5' });
+  const persian = [1, 2].map(n => `<section style="page-break-after:always;font-size:18px"><h1>فصل ${n}</h1><p>این صفحهٔ ${n} کتاب است. خواننده جمله‌های مهم را برجسته می‌کند و واژه‌های تازه را ترجمه می‌کند.</p></section>`).join('');
+  await page.setContent(`<html lang="fa" dir="rtl"><body>${persian}</body></html>`);
+  await page.pdf({ path: path.join(out, 'persian.pdf'), format: 'A5' });
   await page.close();
 
   fs.writeFileSync(path.join(out, 'notes.txt'), 'Plain text book\r\nsecond line\r\n\r\nA paragraph about patience and practice.\r\n');

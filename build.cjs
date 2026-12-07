@@ -213,7 +213,8 @@ async function build() {
   fs.cpSync(path.join(root, 'src/books'), path.join(dist, 'books'), { recursive: true });
 
   const pdfjs = path.dirname(require.resolve('pdfjs-dist/package.json'));
-  fs.copyFileSync(path.join(pdfjs, 'build/pdf.worker.min.mjs'), path.join(dist, 'pdf.worker.min.mjs'));
+  // The legacy build, as src/pdf.js imports: it runs in Safari before 26.2.
+  fs.copyFileSync(path.join(pdfjs, 'legacy/build/pdf.worker.min.mjs'), path.join(dist, 'pdf.worker.min.mjs'));
   for (const directory of ['cmaps', 'standard_fonts', 'wasm']) {
     fs.cpSync(path.join(pdfjs, directory), path.join(dist, directory), { recursive: true });
   }
