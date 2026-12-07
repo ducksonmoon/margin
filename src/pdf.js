@@ -1,6 +1,15 @@
-/** PDF loading and page rendering with Mozilla PDF.js. */
+/**
+ * PDF loading and page rendering with Mozilla PDF.js.
+ *
+ * Margin uses PDF.js's legacy build, which carries fallbacks for JavaScript
+ * that browsers added recently. The modern build calls Map's
+ * getOrInsertComputed and Math.sumPrecise, which Safari has only had since
+ * 26.2 (December 2025), so on any older iPhone, iPad or Mac every PDF page
+ * failed to draw. With the legacy build PDFs need Safari 17.4 (for
+ * Promise.withResolvers), as other browsers of the last two years.
+ */
 
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
+import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 // build.cjs copies the worker and these resources into dist/, next to the
 // bundle. They are resolved from the bundle's own URL so the app also works

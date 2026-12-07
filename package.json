@@ -1,6 +1,6 @@
 {
   "name": "margin",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "A quiet desktop book reader with highlights, notes, and in-place Persian translation.",
   "private": true,
   "type": "module",

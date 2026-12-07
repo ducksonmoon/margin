@@ -212,3 +212,78 @@ test('a library made by the original build, PDF, text, EPUB and Markdown books, 
   await context.close();
   await close(server);
 });
+
+/**
+ * Takes away the JavaScript that Safari 26.2 (December 2025) added and that
+ * PDF.js's modern build calls, and what Safari 18 added besides, so the page
+ * and the PDF worker run as on an iPhone or Mac with Safari 17.4 to 26.1.
+ */
+function asOlderSafari() {
+  const added = [
+    [Map.prototype, 'getOrInsert'], [Map.prototype, 'getOrInsertComputed'],
+    [WeakMap.prototype, 'getOrInsert'], [WeakMap.prototype, 'getOrInsertComputed'], [Math, 'sumPrecise'],
+    [Promise, 'try'], [URL, 'parse'], [globalThis, 'Float16Array'],
+    [Uint8Array, 'fromBase64'], [Uint8Array, 'fromHex'], [Uint8Array.prototype, 'toBase64'],
+    [Uint8Array.prototype, 'toHex'], [Uint8Array.prototype, 'setFromBase64'], [Uint8Array.prototype, 'setFromHex'],
+  ];
+  for (const [owner, name] of added) delete owner[name];
+  for (const name of ['map', 'filter', 'take', 'drop', 'flatMap', 'reduce', 'toArray', 'forEach', 'some', 'every', 'find']) {
+    if (globalThis.Iterator) delete Iterator.prototype[name];
+  }
+  globalThis.olderSafari = added.every(([owner, name]) => !(name in owner));
+}
+
+test('PDFs open and draw in Safari before 26.2, English and Persian', async () => {
+  const { URL: address, listen, close: stop } = await origin();
+  const older = `(${asOlderSafari})();`;
+  const server = await listen(DIST, (request, response) => {
+    const file = request.url.split('?')[0];
+    if (file === '/' || file === '/index.html') {
+      const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8').replace('<head>', `<head><script>${older}</script>`);
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end(html);
+      return true;
+    }
+    if (file === '/pdf.worker.min.mjs') {
+      response.writeHead(200, { 'content-type': 'text/javascript' });
+      response.end(older + fs.readFileSync(path.join(DIST, 'pdf.worker.min.mjs'), 'utf8'));
+      return true;
+    }
+    return false;
+  });
+  const browser = await chromium.launch();
+  // Without the service worker, which would answer with the files unchanged.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(address);
+  await page.waitForSelector('#paper h1');
+  // PDF.js's legacy build then fills them in again, with its own.
+  check('older Safari: the newest JavaScript was gone when Margin started', await page.evaluate(() => globalThis.olderSafari === true));
+
+  // Waits until the page shows `text`, or Margin says it could not import or draw the book.
+  const shown = text => page.waitForFunction(text => document.querySelector('#paper .textLayer')?.textContent.includes(text)
+    || /could not|failed/i.test(document.getElementById('paper').textContent + document.getElementById('toast').textContent), text, { timeout: 15000 });
+  const said = () => page.evaluate(() => `${document.getElementById('toast').textContent} ${document.getElementById('paper').textContent.slice(0, 100)}`);
+
+  await page.setInputFiles('#file', path.join(FIXTURES, 'test-book.pdf'));
+  await shown('Chapter 1');
+  check('older Safari: an English PDF draws its first page, with its text', await page.evaluate(() => Boolean(document.querySelector('#paper canvas')) && document.querySelector('#paper .textLayer')?.textContent.includes('Chapter 1')), await said());
+  await page.click('#next');
+  await shown('page 2');
+  check('older Safari: and the next page', await page.evaluate(() => document.querySelector('#paper .textLayer')?.textContent.includes('page 2')), await said());
+
+  await page.setInputFiles('#file', path.join(FIXTURES, 'persian.pdf'));
+  await page.waitForFunction(() => document.getElementById('bookname').textContent === 'persian' || /could not/i.test(document.getElementById('toast').textContent));
+  // PDF.js marks each run of Persian text right to left.
+  await page.waitForFunction(() => document.querySelector('#paper .textLayer span[dir="rtl"]')
+    || /could not|failed/i.test(document.getElementById('paper').textContent + document.getElementById('toast').textContent), null, { timeout: 15000 });
+  check('older Safari: a Persian PDF draws its page, with its text right to left', await page.evaluate(() => Boolean(document.querySelector('#paper canvas') && document.querySelector('#paper .textLayer span[dir="rtl"]'))), await said());
+  check('older Safari: "Page rendering failed" never shows', !(await page.textContent('#toast')).includes('rendering failed'));
+  check('older Safari: no errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+  await browser.close();
+  await stop(server);
+});
