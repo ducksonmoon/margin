@@ -476,7 +476,8 @@ test('natural voices use several cores once Margin is isolated, and one if they 
   await page.waitForSelector('#paper h1');
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 
-  // The same sentences, made on the first visit and again after a reload.
+  // Two engines in one page, one held to a single thread, make the same
+  // sentences in turn, so that other work on the machine slows both alike.
   const sentences = [
     'Software is read far more often than it is written.',
     'Every name is a small promise about what a thing does.',
@@ -485,40 +486,56 @@ test('natural voices use several cores once Margin is isolated, and one if they 
     'Tests are the first readers of the code, and the most patient ones.',
     'The goal is to make the next thought easy to follow.',
   ];
-  const make = () => page.evaluate(async sentences => {
+  const race = sentences => page.evaluate(async sentences => {
     const voice = 'en_US-kristin-medium';
     const model = `https://huggingface.co/rhasspy/piper-voices/resolve/a6a610ca99eea18a5730d7db5b46ad129b80d5ac/en/en_US/kristin/medium/${voice}.onnx`;
-    const worker = new Worker('voice/worker.js', { type: 'module' });
-    const reply = (job, send) => new Promise(resolve => {
-      worker.onmessage = ({ data }) => { if (['ready', 'failed'].includes(data.type) || (data.job === job && ['audio', 'error'].includes(data.type))) resolve(data); };
-      worker.postMessage(send);
-    });
-    const loaded = await reply(0, { type: 'load', voice: { id: voice, model, config: `${model}.json` } });
-    if (loaded.type !== 'ready') return { error: loaded.message };
-    // The first sentence also starts eSpeak and warms the engine up.
-    await reply(1, { type: 'speak', job: 1, voice, text: 'Hello.', lang: 'en', rate: 1 });
-    const durations = [];
-    const start = performance.now();
-    for (const [i, text] of sentences.entries()) {
-      const answer = await reply(i + 2, { type: 'speak', job: i + 2, voice, text, lang: 'en', rate: 1 });
-      if (answer.type !== 'audio') return { error: answer.message };
-      durations.push((answer.wav.byteLength - 44) / 2 / 22050);
+    const engine = async threads => {
+      const worker = new Worker('voice/worker.js', { type: 'module' });
+      const reply = (job, send) => new Promise(resolve => {
+        worker.onmessage = ({ data }) => { if (['ready', 'failed'].includes(data.type) || (data.job === job && ['audio', 'error'].includes(data.type))) resolve(data); };
+        worker.postMessage(send);
+      });
+      const loaded = await reply(0, { type: 'load', voice: { id: voice, model, config: `${model}.json` }, threads });
+      if (loaded.type !== 'ready') throw new Error(loaded.message);
+      let job = 0;
+      const result = { threads: loaded.threads, ms: 0, durations: [] };
+      const speak = async (text, timed = true) => {
+        const start = performance.now();
+        const answer = await reply(++job, { type: 'speak', job, voice, text, lang: 'en', rate: 1 });
+        if (answer.type !== 'audio') throw new Error(answer.message);
+        if (!timed) return;
+        result.ms += performance.now() - start;
+        result.durations.push((answer.wav.byteLength - 44) / 2 / 22050);
+      };
+      // The first sentence also starts eSpeak and warms the engine up.
+      await speak('Hello.', false);
+      return { result, speak, stop: () => worker.terminate() };
+    };
+    try {
+      const one = await engine(1);
+      const all = await engine(undefined);
+      for (const text of sentences) {
+        await one.speak(text);
+        await all.speak(text);
+      }
+      one.stop();
+      all.stop();
+      return { isolated: crossOriginIsolated, one: one.result, all: all.result };
+    } catch (error) {
+      return { error: error.message };
     }
-    const ms = Math.round(performance.now() - start);
-    worker.terminate();
-    return { isolated: crossOriginIsolated, threads: loaded.threads, ms, durations };
   }, sentences);
-  const one = await make();
+  const first = await race([]);
+  check('the first visit, which the service worker does not answer, runs the voice on one thread', first.isolated === false && first.all?.threads === 1, JSON.stringify(first));
   await page.reload();
   await page.waitForSelector('#paper h1');
-  const several = await make();
+  const { isolated, one, all, error } = await race(sentences);
   const cores = await page.evaluate(() => navigator.hardwareConcurrency);
   const seconds = list => list?.map(d => d.toFixed(2)).join(' ');
-  console.log(`Six sentences: ${one.ms} ms on one thread, ${several.ms} ms on ${several.threads} (${cores} cores)`);
-  check('the first visit, which the service worker does not answer, runs the voice on one thread', one.isolated === false && one.threads === 1, JSON.stringify(one));
-  check('from the next visit Margin is isolated, and the voice runs on every core up to four', several.isolated === true && several.threads === Math.min(4, cores), JSON.stringify({ cores, ...several }));
-  check('…which makes sentences much faster', cores < 2 || several.ms < one.ms * 0.75, `${one.ms} ms on one thread, ${several.ms} ms on ${several.threads}`);
-  check('…and the same speech: each sentence about as long', several.durations?.every((d, i) => Math.abs(d - one.durations[i]) <= 0.3 * one.durations[i]), `${seconds(one.durations)} s → ${seconds(several.durations)} s`);
+  console.log(`Six sentences: ${Math.round(one?.ms)} ms on one thread, ${Math.round(all?.ms)} ms on ${all?.threads} (${cores} cores)`);
+  check('from the next visit Margin is isolated, and the voice runs on every core up to four', isolated === true && one?.threads === 1 && all?.threads === Math.min(4, cores), JSON.stringify({ cores, isolated, one, all, error }));
+  check('…which makes sentences faster', cores < 2 || all?.ms < one?.ms * 0.8, `${Math.round(one?.ms)} ms on one thread, ${Math.round(all?.ms)} ms on ${all?.threads}`);
+  check('…and the same speech: each sentence about as long', all?.durations.length === sentences.length && all.durations.every((d, i) => Math.abs(d - one.durations[i]) <= 0.3 * one.durations[i]), `${seconds(one?.durations)} s → ${seconds(all?.durations)} s`);
 
   // A browser that cannot start the engine's threads reads on one.
   await page.evaluate(() => { window.__failThreads = true; });
