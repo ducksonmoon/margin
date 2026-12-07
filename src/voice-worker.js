@@ -31,9 +31,102 @@ import { phonemeIds, prepareText } from './piper-phonemes.js';
 // to make on one thread, 0.10 on two, 0.075 on three and 0.06 on four, and
 // the page has little else to do while reading. Read when the first model
 // loads.
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+const threadsAllowed = self.crossOriginIsolated && typeof SharedArrayBuffer === 'function';
+ort.env.wasm.numThreads = threadsAllowed ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 const post = (message, transfer) => self.postMessage(message, transfer ?? []);
+
+// ------------------------------------------------------------------
+// The engine's threads
+// ------------------------------------------------------------------
+
+/** A thread that has not answered this long after its first message is taken to have failed. */
+const THREAD_START_MS = 15_000;
+
+/** Rejects if one of the engine's threads fails to start: the engine would wait for it forever. */
+let threadFailed;
+const threadFailure = new Promise((resolve, reject) => { threadFailed = reject; });
+threadFailure.catch(() => {});
+
+/**
+ * ONNX Runtime's threads are module workers (named em-pthread) that it
+ * starts all at once from one URL. Safari can fail to start module workers
+ * loaded together through a service worker that adds headers, as Margin's
+ * does (WebKit bug 322883), and the engine then waits for them forever. So
+ * each thread gets a URL of its own and starts once the one before has
+ * answered, a few milliseconds later. A thread that fails to start, or
+ * does not answer, fails the engine's start instead (see loadVoice).
+ *
+ * The engine uses only `onmessage`, `onerror`, `postMessage` and
+ * `terminate` on a thread, so a stand-in object starts the real worker in
+ * its turn and passes those on.
+ */
+const NativeWorker = self.Worker;
+let threadNumber = 0;
+let threadTurn = Promise.resolve();
+
+function threadInTurn(url, options) {
+  const thread = {
+    onmessage: null,
+    onerror: null,
+    postMessage(...message) {
+      if (!worker) {
+        queued.push(message);
+        return;
+      }
+      waitForAnswer();
+      worker.postMessage(...message);
+    },
+    terminate() {
+      terminated = true;
+      clearTimeout(timer);
+      worker?.terminate();
+    },
+  };
+  const queued = [];
+  let worker = null;
+  let terminated = false;
+  let answered = false;
+  let timer;
+  let started;
+  const fail = error => {
+    clearTimeout(timer);
+    started?.();
+    threadFailed(error);
+  };
+  function waitForAnswer() {
+    if (answered || timer) return;
+    timer = setTimeout(() => fail(new Error('A thread of the voice engine did not start.')), THREAD_START_MS);
+  }
+  const address = new URL(url);
+  address.searchParams.set('thread', ++threadNumber);
+  threadTurn = threadTurn.then(() => new Promise(resolve => {
+    started = resolve;
+    if (terminated) return resolve();
+    worker = new NativeWorker(address, options);
+    worker.onmessage = event => {
+      answered = true;
+      clearTimeout(timer);
+      resolve();
+      thread.onmessage?.(event);
+    };
+    worker.onerror = event => {
+      if (answered) return thread.onerror?.(event);
+      // The engine would throw this away and wait on.
+      event.preventDefault();
+      fail(new Error('A thread of the voice engine failed to start.'));
+    };
+    for (const message of queued) thread.postMessage(...message);
+    queued.length = 0;
+  }));
+  return thread;
+}
+
+if (NativeWorker) {
+  self.Worker = function Worker(url, options) {
+    return options?.name === 'em-pthread' ? threadInTurn(url, options) : new NativeWorker(url, options);
+  };
+}
 
 // ------------------------------------------------------------------
 // Phonemes
@@ -151,7 +244,7 @@ async function loadVoice({ id, model, config }) {
   ]);
   let session;
   try {
-    session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
+    session = await Promise.race([ort.InferenceSession.create(weights, { executionProviders: ['wasm'] }), threadFailure]);
   } catch (error) {
     throw Object.assign(error instanceof Error ? error : new Error(String(error)), { threads: ort.env.wasm.numThreads });
   }

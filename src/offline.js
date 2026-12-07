@@ -43,6 +43,8 @@ async function registerServiceWorker() {
     console.warn('Margin will not work offline:', error);
     return;
   }
+  // A browser blocking service workers may answer with none.
+  if (!registration) return;
   const hasController = () => Boolean(navigator.serviceWorker.controller);
   if (registration.waiting && hasController()) offerUpdate(registration.waiting);
   registration.addEventListener('updatefound', () => {
