@@ -11,6 +11,7 @@
  * Messages out:
  *   { type: 'progress', voice, loaded, total }   while downloading
  *   { type: 'ready', voice } | { type: 'failed', voice, message }
+ *   { type: 'started', job }                    a sentence is being made
  *   { type: 'audio', job, wav } | { type: 'error', job, message }
  */
 
@@ -28,24 +29,73 @@ const post = (message, transfer) => self.postMessage(message, transfer ?? []);
 // Phonemes
 // ------------------------------------------------------------------
 
-let phonemizer;
+/**
+ * eSpeak NG leaks memory on every sentence it reads, inside a fixed 16 MB:
+ * after about 70 long sentences (fewer in Persian) it aborts or corrupts its
+ * memory, which can crash the page. So a fresh one takes over every
+ * PHONEMIZER_SENTENCES sentences. It reuses the compiled code and the data,
+ * and starts in about 20 ms.
+ */
+const PHONEMIZER_SENTENCES = 20;
 
-/** eSpeak NG, loaded once and run for each sentence: `(text, espeakVoice) => phonemes`. */
-function loadPhonemizer() {
-  phonemizer ??= (async () => {
-    let lines = [];
-    const module = await createPiperPhonemize({
-      print: line => lines.push(line),
-      printErr: () => {},
-      locateFile: file => new URL(file, import.meta.url).href,
-    });
-    return (text, espeakVoice) => {
+/** eSpeak's compiled code and data, fetched once: `[WebAssembly.Module, ArrayBuffer]`. */
+let phonemizerFiles = null;
+/** The eSpeak in use: a promise of `{ phonemize(text, espeakVoice), worn() }`. */
+let phonemizer = null;
+
+function loadPhonemizerFiles() {
+  const fetched = file => fetch(new URL(file, import.meta.url)).then(response => {
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+    return response.arrayBuffer();
+  });
+  phonemizerFiles ??= Promise.all([fetched('piper_phonemize.wasm').then(bytes => WebAssembly.compile(bytes)), fetched('piper_phonemize.data')]);
+  phonemizerFiles.catch(() => { phonemizerFiles = null; });
+  return phonemizerFiles;
+}
+
+async function startPhonemizer() {
+  const [code, data] = await loadPhonemizerFiles();
+  let lines = [];
+  let fail;
+  const failed = new Promise((resolve, reject) => { fail = reject; });
+  const module = await Promise.race([failed, createPiperPhonemize({
+    print: line => lines.push(line),
+    printErr: () => {},
+    locateFile: file => new URL(file, import.meta.url).href,
+    instantiateWasm(imports, receive) {
+      WebAssembly.instantiate(code, imports).then(instance => receive(instance, code), fail);
+      return {};
+    },
+    // Each eSpeak copies the data into its own files.
+    getPreloadedPackage: () => data.slice(0),
+  })]);
+  let sentences = 0;
+  return {
+    worn: () => sentences >= PHONEMIZER_SENTENCES,
+    phonemize(text, espeakVoice) {
+      sentences += 1;
       lines = [];
       module.callMain(['-l', espeakVoice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']);
       return lines.flatMap(line => JSON.parse(line).phonemes);
-    };
-  })();
-  return phonemizer;
+    },
+  };
+}
+
+/** The phonemes of `text`, from an eSpeak that is not worn out; one that fails is replaced once. */
+async function phonemize(text, espeakVoice) {
+  let failure;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      phonemizer ??= startPhonemizer();
+      if ((await phonemizer).worn()) phonemizer = startPhonemizer();
+      return (await phonemizer).phonemize(text, espeakVoice);
+    } catch (error) {
+      console.warn('eSpeak failed and is replaced:', error?.message ?? error);
+      phonemizer = null;
+      failure = error;
+    }
+  }
+  throw failure;
 }
 
 // ------------------------------------------------------------------
@@ -87,7 +137,7 @@ async function loadVoice({ id, model, config }) {
   const [settings, weights] = await Promise.all([
     fetchOnce(config).then(buffer => JSON.parse(new TextDecoder().decode(buffer))),
     fetchOnce(model, (loaded, total) => post({ type: 'progress', voice: id, loaded, total })),
-    loadPhonemizer(),
+    phonemizer ??= startPhonemizer(),
   ]);
   const session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
   const previous = voice;
@@ -101,9 +151,8 @@ async function loadVoice({ id, model, config }) {
 // ------------------------------------------------------------------
 
 async function synthesize(text, lang, rate) {
-  const phonemize = await loadPhonemizer();
   const { config, session } = voice;
-  const ids = phonemeIds(phonemize(prepareText(text, lang), config.espeak.voice), config);
+  const ids = phonemeIds(await phonemize(prepareText(text, lang), config.espeak.voice), config);
   const { noise_scale: noise, length_scale: length = 1, noise_w: noiseWidth } = config.inference;
   const feeds = {
     input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
@@ -140,14 +189,24 @@ function toWav(samples, sampleRate) {
 const jobs = [];
 let working = false;
 
+/**
+ * Waits for the messages already sent to be read. Making a sentence never
+ * yields to them, so without this a cancel, or the sentence now wanted,
+ * would wait until every sentence queued before it was made.
+ */
+const readMessages = () => new Promise(resolve => setTimeout(resolve, 0));
+
 async function work() {
   if (working) return;
   working = true;
   while (jobs.length) {
+    await readMessages();
     const job = jobs.shift();
+    if (!job) break;
     try {
       await loading;
       if (voice?.id !== job.voice) throw new Error('The voice changed.');
+      post({ type: 'started', job: job.job });
       const wav = await synthesize(job.text, job.lang, job.rate);
       post({ type: 'audio', job: job.job, wav }, [wav]);
     } catch (error) {

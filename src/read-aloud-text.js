@@ -89,7 +89,8 @@ export function readableSentences(root, lang) {
   let block = null;
   let owner = null;
   let position = 0;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  // The root may be a page not shown yet, in a document of its own.
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
     if (node.nodeType !== Node.TEXT_NODE) {
@@ -116,7 +117,7 @@ export function readableSentences(root, lang) {
     const last = runs.findLast(run => run.at < end);
     const startPoint = Math.max(0, start - first.at);
     const endPoint = Math.min(end, last.at + last.length) - last.at;
-    const range = document.createRange();
+    const range = root.ownerDocument.createRange();
     range.setStart(first.node, startPoint);
     range.setEnd(last.node, endPoint);
     return {

@@ -231,3 +231,209 @@ test('natural voices on phones: a voice downloads and reads without waiting betw
   }
   await close(server);
 });
+
+/**
+ * Records the voice worker's life: each sentence asked for (`speak`), each
+ * one it starts making, which page was shown when, the workers created and
+ * terminated, and toasts.
+ */
+const WATCH_WORKER = () => {
+  window.__speak = [];
+  window.__started = [];
+  window.__workers = [];
+  window.__terminated = 0;
+  window.__toasts = [];
+  const texts = new Map();
+  const page = () => Number(document.getElementById('pagenum')?.value);
+  const NativeWorker = window.Worker;
+  window.Worker = class extends NativeWorker {
+    constructor(...args) {
+      super(...args);
+      if (!String(args[0]).includes('/voice/')) return;
+      window.__workers.push(this);
+      this.addEventListener('message', ({ data }) => {
+        if (data.type === 'started') window.__started.push(texts.get(data.job));
+        if (data.type === 'ready') window.__ready = (window.__ready ?? 0) + 1;
+      });
+    }
+    postMessage(message, ...rest) {
+      if (message?.type === 'speak') {
+        texts.set(message.job, message.text);
+        window.__speak.push({ text: message.text, page: page() });
+      }
+      return super.postMessage(message, ...rest);
+    }
+    terminate() {
+      window.__terminated += 1;
+      return super.terminate();
+    }
+  };
+  // A sentence whose audio will not play, when a test asks for one.
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (window.__failNextPlay && this.src.startsWith('blob:')) {
+      window.__failNextPlay = false;
+      window.__failedPlays = (window.__failedPlays ?? 0) + 1;
+      return Promise.reject(new DOMException('This sentence will not play (test).', 'NotSupportedError'));
+    }
+    return play.call(this);
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(() => {
+      const toast = document.getElementById('toast');
+      if (toast && !toast.hidden && toast.textContent) window.__toasts.push(toast.textContent);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+  });
+};
+
+const spokenNow = page => page.evaluate(() => { const h = CSS.highlights.get('reading'); return h ? [...h].map(r => r.toString()).join('') : null; });
+const twice = list => [...new Set(list.filter((text, i) => list.indexOf(text) !== i))];
+
+test('natural voices keep going: a long read, skips, page turns and a failed engine', async ({ browser }, testInfo) => {
+  ({ URL, listen, close } = await origin());
+  const server = await listen(DIST);
+
+  // ---------------- The engine outlasts eSpeak's leak ----------------
+  // eSpeak leaks memory on every sentence. It used to stop reading after
+  // about 70 to 95 long sentences, and to crash the page after about 150
+  // short ones: the case here. Fast speech makes each sentence quicker.
+  {
+    const context = await browser.newContext();
+    await keepVoiceDownloads(context);
+    const page = await context.newPage();
+    let crashed = false;
+    page.on('crash', () => { crashed = true; });
+    const warnings = [];
+    page.on('worker', worker => worker.on('console', message => message.type() === 'warning' && warnings.push(message.text())));
+    page.on('console', message => message.type() === 'warning' && warnings.push(message.text()));
+    await page.goto(URL);
+    await page.waitForSelector('#paper h1');
+    const phrases = ['Chapter one.', 'Turn the page.', 'Good night, moon.', 'She smiled.', 'It was late.', 'Nobody answered.'];
+    const sentences = Array.from({ length: 200 }, (_, i) => phrases[i % phrases.length]);
+    const result = await page.evaluate(async sentences => {
+      const voice = 'en_US-kristin-medium';
+      const model = `https://huggingface.co/rhasspy/piper-voices/resolve/a6a610ca99eea18a5730d7db5b46ad129b80d5ac/en/en_US/kristin/medium/${voice}.onnx`;
+      const worker = new Worker('voice/worker.js', { type: 'module' });
+      const reply = (job, send) => new Promise(resolve => {
+        worker.onmessage = ({ data }) => { if (['ready', 'failed'].includes(data.type) || (data.job === job && ['audio', 'error'].includes(data.type))) resolve(data); };
+        worker.postMessage(send);
+      });
+      const loaded = await reply(0, { type: 'load', voice: { id: voice, model, config: `${model}.json` } });
+      if (loaded.type !== 'ready') return { made: 0, failures: [loaded.message] };
+      let made = 0;
+      const failures = [];
+      for (const [i, text] of sentences.entries()) {
+        const answer = await reply(i + 1, { type: 'speak', job: i + 1, voice, text, lang: 'en', rate: 2 });
+        if (answer.type === 'audio' && answer.wav.byteLength > 44) made += 1;
+        else failures.push(`#${i + 1}: ${answer.message}`);
+      }
+      return { made, failures };
+    }, sentences);
+    check('the voice engine makes 200 sentences without failing or crashing the page', result.made === 200 && !crashed, `${result.made} made; ${result.failures.slice(0, 3).join(' | ')}${crashed ? '; the page crashed' : ''}`);
+    check('…and eSpeak is replaced before it runs out, never after failing', !warnings.some(text => text.includes('eSpeak failed')), warnings.join(' | '));
+    await context.close();
+  }
+
+  // ---------------- In the app ----------------
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await keepVoiceDownloads(context);
+  await context.addInitScript(DEVICE);
+  await context.addInitScript(WATCH_WORKER);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(URL);
+  await page.waitForSelector('#paper h1');
+  await page.click('#listen');
+  await page.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
+  await page.waitForFunction(() => window.__audio.length >= 1, null, { timeout: 120000 });
+
+  // Skipping and pausing while the next sentences are being made: none is made twice.
+  await page.click('#playerForward');
+  await page.click('#playerForward');
+  await page.waitForFunction(() => window.__audio.length >= 2);
+  await page.click('#playerToggle');
+  await page.click('#playerToggle');
+  await page.click('#playerBack');
+  const heard = await audioCount(page);
+  await page.waitForFunction(count => window.__audio.length >= count + 2, heard, { timeout: 60000 });
+  const started = await page.evaluate(() => window.__started);
+  check('skipping and pausing never make a sentence twice', started.length >= 4 && twice(started).length === 0, JSON.stringify(twice(started)));
+
+  // The next page's first sentences are made while this page's last one is read.
+  await page.click('#playerClose');
+  const last = 'The goal is to make the next thought easy to follow.';
+  await page.evaluate(last => {
+    const walker = document.createTreeWalker(document.getElementById('paper'), NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const index = walker.currentNode.textContent.indexOf(last);
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(walker.currentNode, index);
+      range.setEnd(walker.currentNode, index + last.length);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.getElementById('paper').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      return;
+    }
+    throw new Error('The last sentence of page 1 was not found.');
+  }, last);
+  await page.click('#listenSelection');
+  // Once page 1's last sentence plays, nothing should make the reader wait.
+  await page.waitForFunction(last => window.__audio.at(-1)?.text === last, last, { timeout: 60000 });
+  await page.evaluate(() => { window.__statuses = []; });
+  await page.waitForFunction(last => document.getElementById('pagenum').value === '2' && window.__audio.at(-1).text !== last, last, { timeout: 60000 });
+  const first = await spokenNow(page);
+  const asked = await page.evaluate(first => window.__speak.find(s => s.text === first), first);
+  const statuses = await page.evaluate(() => window.__statuses);
+  check('page 2’s first sentence was made while page 1 was still being read', asked?.page === 1, JSON.stringify({ first, asked }));
+  check('…so it plays as the page turns, without “Preparing…”', !statuses.some(s => s.startsWith('Preparing')), JSON.stringify(statuses));
+
+  // An engine that fails is started again and reading goes on.
+  const before = await audioCount(page);
+  await page.evaluate(() => window.__workers.at(-1).dispatchEvent(new ErrorEvent('error', { message: 'out of memory (test)' })));
+  await page.waitForFunction(count => window.__audio.length >= count + 2, before, { timeout: 120000 });
+  const workers = await page.evaluate(() => ({ made: window.__workers.length, terminated: window.__terminated, toasts: window.__toasts }));
+  check('a failed voice engine is replaced, and reading goes on', workers.made === 2 && workers.terminated === 1 && !workers.toasts.some(t => /stopped/i.test(t)), JSON.stringify(workers));
+
+  // A sentence whose audio will not play is skipped.
+  const beforeSkip = await audioCount(page);
+  await page.evaluate(() => { window.__failNextPlay = true; });
+  await page.waitForFunction(count => window.__failedPlays === 1 && window.__audio.length >= count + 2, beforeSkip, { timeout: 120000 });
+  check('a sentence that will not play is skipped, and reading goes on', !(await page.evaluate(() => window.__toasts)).some(t => /stopped/i.test(t)), JSON.stringify(await page.evaluate(() => window.__toasts)));
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+
+  // ---------------- The engine's memory is given back after reading ----------------
+  {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    await keepVoiceDownloads(context);
+    // The voice downloads only when the test lets it.
+    let finishDownload;
+    const downloadAllowed = new Promise(resolve => { finishDownload = resolve; });
+    await context.route(/en_US-kristin-medium\.onnx$/, async route => { await downloadAllowed; await route.fallback(); });
+    await context.addInitScript(DEVICE);
+    await context.addInitScript(WATCH_WORKER);
+    await context.clock.install();
+    const page = await context.newPage();
+    await page.goto(URL);
+    await page.waitForSelector('#paper h1');
+    await page.click('#listen');
+    await page.selectOption('#playerVoice', 'piper:en_US-kristin-medium');
+    await page.waitForFunction(() => document.getElementById('playerStatus').textContent.startsWith('Downloading Kristin'));
+    await page.click('#playerClose');
+    await page.clock.fastForward('02:05');
+    check('closing the player does not cut off a voice still downloading', await page.evaluate(() => window.__terminated) === 0);
+    finishDownload();
+    await page.waitForFunction(() => window.__ready === 1, null, { timeout: 120000 });
+    await page.clock.fastForward('01:00');
+    check('the engine stays a while after the player closes', await page.evaluate(() => window.__terminated) === 0);
+    await page.clock.fastForward('01:00');
+    check('…and is then let go, giving its memory back', await page.evaluate(() => window.__terminated) === 1);
+    await page.click('#listen');
+    await page.waitForFunction(() => window.__audio.length >= 2, null, { timeout: 120000 });
+    check('listening again loads the voice, from the cache, in a new engine', await page.evaluate(() => window.__workers.length) === 2);
+    await context.close();
+  }
+  await close(server);
+});
