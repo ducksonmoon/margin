@@ -23,6 +23,7 @@ import {
   findDownloadedVoices,
   isVoiceReady,
   loadVoice,
+  releaseVoices,
   sentenceAudio,
 } from './natural-speech.js';
 import { NATURAL_PREFIX, chooseVoice, formatSize, naturalVoicesFor } from './natural-voices.js';
@@ -42,6 +43,8 @@ const PAUSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
 /** Waiting longer than this for a natural voice's next sentence says "Preparing…". */
 const SLOW_MS = 400;
+/** After the player closes, a natural voice's engine is let go this much later, giving its memory back. */
+const RELEASE_MS = 2 * 60 * 1000;
 
 const synth = globalThis.speechSynthesis;
 const hasSystemSpeech = () => Boolean(synth && globalThis.SpeechSynthesisUtterance);
@@ -58,6 +61,9 @@ let speechToken = 0;
 /** Plays the natural voices' audio; one element, so phones that allowed it once keep allowing it. */
 let audio = null;
 const audioElement = () => (audio ??= new Audio());
+let releaseTimer = 0;
+/** The screen wake lock held while reading: a promise of its sentinel, or null. */
+let wakeLock = null;
 
 // ------------------------------------------------------------------
 // Voice, speed and language
@@ -159,6 +165,22 @@ function fillQueue() {
     if (session.voice.natural) enqueueNatural(session.queued);
     else enqueueSystem(session.queued);
   }
+  if (session.voice.natural && last === session.sentences.length - 1) prepareNextPage();
+}
+
+/**
+ * With a natural voice, makes the next page's first sentences while this
+ * page's last ones are read, so turning the page does not wait for them.
+ * PDF pages are drawn when shown, so theirs are made then.
+ */
+function prepareNextPage() {
+  const { book, page } = session;
+  if (session.preparedNext || state.pdf || book !== state.book || page >= book.total || !state.pages?.[page]) return;
+  session.preparedNext = true;
+  const next = new DOMParser().parseFromString(state.pages[page], 'text/html').body;
+  for (const { text } of readableSentences(next, session.lang).slice(0, LOOKAHEAD)) {
+    sentenceAudio(session.voice.natural, text, session.lang, chosenRate());
+  }
 }
 
 /** A sentence started: highlight it and queue the ones after it. */
@@ -232,12 +254,30 @@ async function playNext(token) {
   if (!isLive(token)) return;
 
   const player = audioElement();
+  let failed = false;
+  const playbackFailed = error => {
+    // Interrupted by a pause or the next sentence: nothing failed.
+    if (failed || !isLive(token) || error?.name === 'AbortError') return;
+    failed = true;
+    session.playFailures = (session.playFailures ?? 0) + 1;
+    if (session.playFailures > 1) {
+      naturalVoiceFailed(error);
+      return;
+    }
+    // A sentence that will not play is skipped, so reading goes on.
+    console.error('A sentence could not be played:', error);
+    session.current = null;
+    finished(item.index);
+    playNext(token);
+  };
   player.onplaying = () => {
     if (!isLive(token)) return;
     session.waiting = false;
+    session.playFailures = 0;
     renderStatus();
     reached(item.index);
   };
+  player.onerror = () => playbackFailed(player.error);
   player.onended = () => {
     if (!isLive(token)) return;
     session.current = null;
@@ -255,7 +295,7 @@ async function playNext(token) {
       pause();
       toast('Press play to start listening.');
     } else {
-      naturalVoiceFailed(error);
+      playbackFailed(error);
     }
   });
 }
@@ -360,6 +400,7 @@ function pageRendered() {
   }
   const turned = state.book.page !== session.page;
   session.page = state.book.page;
+  if (turned) session.preparedNext = false;
   session.sentences = readableSentences(textRoot(), session.lang);
   if (turned) {
     // A turned page, by the reader or at the end of the last one, is read from the top.
@@ -413,6 +454,7 @@ export function startReading() {
     waiting: false,
     awaitingVoice: false,
   };
+  clearTimeout(releaseTimer);
   const index = startIndex();
   closeSelection();
   openPlayer();
@@ -430,6 +472,14 @@ export function stopReading() {
   $('listen').setAttribute('aria-pressed', 'false');
   renderStatus();
   updateMediaSession();
+  keepScreenOn(false);
+  releaseEngineLater();
+}
+
+/** Lets the natural voices' engine go a while after reading stops; a download under way finishes first. */
+function releaseEngineLater() {
+  clearTimeout(releaseTimer);
+  releaseTimer = setTimeout(() => releaseVoices() || releaseEngineLater(), RELEASE_MS);
 }
 
 function pause() {
@@ -487,6 +537,34 @@ function updatePlayer() {
   button.setAttribute('aria-label', playing ? 'Pause' : 'Resume');
   button.title = playing ? 'Pause (L)' : 'Resume (L)';
   updateMediaSession();
+  keepScreenOn(Boolean(playing));
+}
+
+/**
+ * Keeps a phone's screen on while reading aloud: once it locks, the page is
+ * suspended and reading stops after the sentence being spoken.
+ */
+function keepScreenOn(on) {
+  if (!on) {
+    const held = wakeLock;
+    wakeLock = null;
+    held?.then(sentinel => sentinel?.release()).catch(() => {});
+    return;
+  }
+  if (wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  const request = navigator.wakeLock.request('screen').then(
+    sentinel => {
+      // Released by the browser when the page is hidden; asked for again when it is shown.
+      sentinel.addEventListener('release', () => wakeLock === request && (wakeLock = null));
+      return sentinel;
+    },
+    // Refused, in battery saver for example: the screen locks as usual.
+    () => {
+      if (wakeLock === request) wakeLock = null;
+      return null;
+    },
+  );
+  wakeLock = request;
 }
 
 /** The line above the player: a voice downloading or loading, a sentence being prepared, or a voice to choose. */
@@ -624,4 +702,5 @@ export function initReadAloud() {
 
   findDownloadedVoices().then(() => session && fillVoices());
   onPageRendered(pageRendered);
+  document.addEventListener('visibilitychange', () => keepScreenOn(Boolean(session?.playing)));
 }

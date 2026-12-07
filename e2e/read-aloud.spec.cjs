@@ -275,3 +275,65 @@ test('reading aloud with a scripted speech engine', async ({}, testInfo) => {
   await browser.close();
   await close(server);
 });
+
+/** A screen wake lock that records what is held: the browser lets it go when the page is hidden. */
+const FAKE_WAKE_LOCK = () => {
+  window.__locks = { requested: 0, released: 0, held: [] };
+  Object.defineProperty(navigator, 'wakeLock', {
+    configurable: true,
+    value: {
+      async request(type) {
+        const sentinel = Object.assign(new EventTarget(), { type, released: false });
+        sentinel.release = async () => {
+          if (sentinel.released) return;
+          sentinel.released = true;
+          window.__locks.released += 1;
+          window.__locks.held = window.__locks.held.filter(held => held !== sentinel);
+          sentinel.dispatchEvent(new Event('release'));
+        };
+        window.__locks.requested += 1;
+        window.__locks.held.push(sentinel);
+        return sentinel;
+      },
+    },
+  });
+};
+
+test('the screen stays on while reading aloud, and only then', async () => {
+  const { URL, listen, close } = await origin();
+  const server = await listen(DIST);
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await context.addInitScript(FAKE_SPEECH);
+  await context.addInitScript(FAKE_WAKE_LOCK);
+  const page = await context.newPage();
+  await page.goto(URL);
+  await page.waitForSelector('#paper h1');
+  const locks = () => page.evaluate(() => ({ requested: window.__locks.requested, held: window.__locks.held.length }));
+
+  check('nothing keeps the screen on before reading', (await locks()).requested === 0);
+  await page.click('#listen');
+  await page.waitForFunction(() => window.__spoken.length > 0);
+  await page.waitForFunction(() => window.__locks.held.length === 1);
+  check('reading aloud keeps the screen on', (await locks()).held === 1);
+  await page.click('#playerToggle');
+  await page.waitForFunction(() => window.__locks.held.length === 0);
+  check('pausing lets the screen lock again', (await locks()).held === 0);
+  await page.click('#playerToggle');
+  await page.waitForFunction(() => window.__locks.held.length === 1);
+  check('resuming keeps it on again', JSON.stringify(await locks()) === '{"requested":2,"held":1}', JSON.stringify(await locks()));
+
+  // The browser lets the lock go while the page is hidden; shown again, it is asked for again.
+  await page.evaluate(() => {
+    window.__locks.held[0].release();
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => window.__locks.held.length === 1);
+  check('coming back to the page keeps the screen on again', JSON.stringify(await locks()) === '{"requested":3,"held":1}', JSON.stringify(await locks()));
+  await page.click('#playerClose');
+  await page.waitForFunction(() => window.__locks.held.length === 0);
+  check('closing the player lets the screen lock', (await locks()).held === 0);
+  await context.close();
+  await browser.close();
+  await close(server);
+});

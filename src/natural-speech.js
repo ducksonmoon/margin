@@ -4,19 +4,28 @@
  * keeps the audio of recent sentences (so pausing, skipping back and
  * changing the text size replay at once), and knows which voices are
  * downloaded.
+ *
+ * If the worker fails, as an engine short of memory can on a phone, it is
+ * started again: the voice reloads from the browser's cache and the
+ * sentences it was making are asked for again.
  */
 
 import { NATURAL_VOICES, VOICE_CACHE, voiceFiles } from './natural-voices.js';
 
 /** Recent sentences' audio, by voice, speed and text. */
 const AUDIO_KEPT = 40;
+/** Restarts of a failing worker before giving up, counted until a sentence is made. */
+const RESTARTS = 2;
 
 let worker = null;
 let nextJob = 1;
-/** Sentences asked for and not answered: job → `{ key, entry, resolve, reject }`. */
+/** Sentences asked for and not answered: job → `{ key, message, entry, retried, resolve, reject }`. */
 const jobs = new Map();
-/** The voice the worker was last asked to load: `{ id, promise, ready, onProgress }`. */
+/** The job the worker is making now. A cancel lets it finish: it is often asked for again at once. */
+let started = null;
+/** The voice the worker was last asked to load: `{ voice, promise, ready, onProgress, resolve, reject }`. */
 let loading = null;
+let restarts = 0;
 /** `key → Promise<object URL>`, oldest first. */
 const audio = new Map();
 
@@ -33,51 +42,90 @@ function voiceWorker() {
     worker.onerror = event => {
       event.preventDefault?.();
       console.error('The voice worker failed:', event.message);
-      worker = null;
-      loading?.reject(new Error('The voice worker failed.'));
-      loading = null;
-      for (const job of jobs.values()) job.reject(new Error('The voice worker failed.'));
-      jobs.clear();
+      restart(new Error('The voice worker failed.'), started);
     };
   }
   return worker;
 }
 
+/** Answers a sentence with an error, and forgets it so that asking again starts afresh. */
+function drop(id, job, error) {
+  jobs.delete(id);
+  if (audio.get(job.key) === job.entry) audio.delete(job.key);
+  job.reject(error);
+}
+
+/**
+ * Replaces a failed worker: the voice is loaded again and the sentences
+ * asked for again, except `culprit` if it already failed once. Gives up
+ * after RESTARTS in a row.
+ */
+function restart(error, culprit) {
+  worker?.terminate();
+  worker = null;
+  started = null;
+  restarts += 1;
+  const again = restarts <= RESTARTS;
+  const load = loading;
+  loading = null;
+  if (load && again) loadVoice(load.voice, load.onProgress).then(load.resolve, load.reject);
+  else load?.reject(error);
+  for (const [id, job] of jobs) {
+    if (!again || (id === culprit && job.retried)) {
+      drop(id, job, error);
+      continue;
+    }
+    if (id === culprit) job.retried = true;
+    voiceWorker().postMessage(job.message);
+  }
+}
+
 function receive(message) {
-  if (message.type === 'progress' && loading?.id === message.voice) {
+  if (message.type === 'progress' && loading?.voice.id === message.voice) {
     loading.onProgress?.(message.loaded, message.total);
   } else if (message.type === 'ready') {
     downloaded.add(message.voice);
-    if (loading?.id === message.voice) {
+    if (loading?.voice.id === message.voice) {
       loading.ready = true;
       loading.resolve();
     }
-  } else if (message.type === 'failed' && loading?.id === message.voice) {
+  } else if (message.type === 'failed' && loading?.voice.id === message.voice) {
     loading.reject(new Error(message.message));
     loading = null;
+  } else if (message.type === 'started') {
+    started = message.job;
   } else if (message.type === 'audio' || message.type === 'error') {
+    if (started === message.job) started = null;
     const job = jobs.get(message.job);
     // A cancelled sentence the worker had already started.
     if (!job) return;
-    jobs.delete(message.job);
-    if (message.type === 'audio') job.resolve(URL.createObjectURL(new Blob([message.wav], { type: 'audio/wav' })));
-    else job.reject(new Error(message.message));
+    if (message.type === 'audio') {
+      jobs.delete(message.job);
+      restarts = 0;
+      job.resolve(URL.createObjectURL(new Blob([message.wav], { type: 'audio/wav' })));
+    } else if (loading && !job.retried) {
+      // Its engine may be broken, out of memory say: start it afresh.
+      console.error('A natural voice sentence failed:', message.message);
+      restart(new Error(message.message), message.job);
+    } else {
+      drop(message.job, job, new Error(message.message));
+    }
   }
 }
 
 /** True once `voice` is loaded and sentences can be spoken at once. */
-export const isVoiceReady = voice => loading?.id === voice.id && loading.ready;
+export const isVoiceReady = voice => loading?.voice.id === voice.id && loading.ready;
 
 /**
  * Loads a voice in the worker, downloading it first if this browser has not
  * kept it. `onProgress(loaded, total)` follows the download.
  */
 export function loadVoice(voice, onProgress) {
-  if (loading?.id === voice.id) {
+  if (loading?.voice.id === voice.id) {
     loading.onProgress = onProgress;
     return loading.promise;
   }
-  const load = { id: voice.id, ready: false, onProgress };
+  const load = { voice, ready: false, onProgress };
   load.promise = new Promise((resolve, reject) => Object.assign(load, { resolve, reject }));
   load.promise.catch(() => {});
   loading = load;
@@ -96,7 +144,8 @@ export function sentenceAudio(voice, text, lang, rate) {
     return entry;
   }
   const job = nextJob++;
-  entry = new Promise((resolve, reject) => jobs.set(job, { key, resolve, reject }));
+  const message = { type: 'speak', job, voice: voice.id, text, lang, rate };
+  entry = new Promise((resolve, reject) => jobs.set(job, { key, message, resolve, reject }));
   jobs.get(job).entry = entry;
   // A cancelled or failed sentence is asked for again next time.
   entry.catch(() => audio.get(key) === entry && audio.delete(key));
@@ -106,23 +155,38 @@ export function sentenceAudio(voice, text, lang, rate) {
     audio.delete(oldest);
     request.then(url => URL.revokeObjectURL(url), () => {});
   }
-  voiceWorker().postMessage({ type: 'speak', job, voice: voice.id, text, lang, rate });
+  voiceWorker().postMessage(message);
   return entry;
 }
 
 /**
- * Drops every sentence not made yet, so the next ones are made first. Their
- * promises reject with "canceled" and leave the kept audio, so asking again
- * starts afresh rather than waiting on a dropped sentence.
+ * Drops every sentence not started yet, so the next ones are made first.
+ * Their promises reject with "canceled" and leave the kept audio, so asking
+ * again starts afresh rather than waiting on a dropped sentence. The one
+ * being made finishes and is kept.
  */
 export function cancelSentences() {
   if (!worker) return;
-  for (const job of jobs.values()) {
-    if (audio.get(job.key) === job.entry) audio.delete(job.key);
-    job.reject(new Error('canceled'));
+  for (const [id, job] of jobs) {
+    if (id !== started) drop(id, job, new Error('canceled'));
   }
-  jobs.clear();
   worker.postMessage({ type: 'cancel' });
+}
+
+/**
+ * Stops the worker, giving back the memory its engine holds (a few hundred
+ * MB). The voice loads again from the browser's cache when next used.
+ * Returns false, doing nothing, while a voice is still downloading or loading.
+ */
+export function releaseVoices() {
+  if (!worker) return true;
+  if (loading && !loading.ready) return false;
+  worker.terminate();
+  worker = null;
+  started = null;
+  loading = null;
+  for (const [id, job] of jobs) drop(id, job, new Error('canceled'));
+  return true;
 }
 
 /** Finds which natural voices this browser has kept from earlier visits. */
