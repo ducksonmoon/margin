@@ -1,0 +1,23 @@
+Dictation: third-party software in this folder
+==============================================
+
+tinyasr-relaxed.wasm and tinyasr.wasm are TinyASR's speech recognition
+engine for the browser, as built and published by the TinyASR project at
+commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84 (web/), unmodified. The
+first uses WebAssembly's relaxed SIMD and is used where the browser has it.
+
+Source code: https://github.com/dkaraush/tinyasr
+License: Apache License 2.0, in Apache-2.0.txt beside this file.
+
+worker.js (Margin's own code) runs the engine; microphone.js (Margin's own
+code) turns the microphone's sound into the 16 kHz audio it hears.
+
+The speech model is not part of Margin: the reader's browser downloads it
+from TinyASR's repository on Hugging Face
+(https://huggingface.co/TelegramMessenger/TinyASR, revision
+0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239) when the reader first chooses
+to dictate. It is TinyASR's English and Persian model (models/en-fa.tzf.gz),
+licensed under the Apache License 2.0, trained primarily on YODAS v3
+(ESPnet, https://huggingface.co/datasets/espnet/yodas3, CC BY 3.0). With it
+comes Silero VAD (https://github.com/snakers4/silero-vad, MIT License),
+which tells speech from silence (models/silero_vad.onnx.gz).

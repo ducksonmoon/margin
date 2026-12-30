@@ -21,7 +21,8 @@
         <button id="larger" aria-label="Larger text" title="Larger">A＋</button>
         <span class="separator"></span>
         <button id="listen" title="Read aloud (L)" aria-pressed="false">▷ <span>Listen</span></button>
-        <button id="notesToggle" aria-expanded="false" aria-controls="notesPanel">Notebook</button>
+        <button id="notesToggle" aria-label="Notebook" aria-expanded="false" aria-controls="notesPanel"><span>Notebook</span></button>
+        <button id="dictateToggle" title="Dictate: talk, and Margin writes it down" aria-label="Dictate" aria-expanded="false" aria-controls="dictatePanel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a2.75 2.75 0 0 0-2.75 2.75v4a2.75 2.75 0 0 0 5.5 0v-4A2.75 2.75 0 0 0 8 1zM3.25 7a.75.75 0 0 0-.75.75 5.5 5.5 0 0 0 4.75 5.45v1.3h-2a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5h-2v-1.3a5.5 5.5 0 0 0 4.75-5.45.75.75 0 0 0-1.5 0 4 4 0 0 1-8 0A.75.75 0 0 0 3.25 7z"/></svg> <span>Dictate</span></button>
         <button id="theme" title="Change paper theme">◐ <span>Paper</span></button>
         <button id="focus" title="Focus mode (F)">⛶ Focus</button>
       </div>
@@ -69,6 +70,23 @@
     </div>
     <div id="notes"></div>
     <button id="export">↓ Export notebook</button>
+  </aside>
+
+  <aside id="dictatePanel" class="drawer right" hidden aria-label="Dictate">
+    <div class="drawerheading">
+      <h2>Dictate</h2>
+      <button id="closeDictate" aria-label="Close dictation">✕</button>
+    </div>
+    <div id="dictateLanguages" class="dictate-languages" role="group" aria-label="The language you speak"></div>
+    <button id="dictateMic" class="primary" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a2.75 2.75 0 0 0-2.75 2.75v4a2.75 2.75 0 0 0 5.5 0v-4A2.75 2.75 0 0 0 8 1zM3.25 7a.75.75 0 0 0-.75.75 5.5 5.5 0 0 0 4.75 5.45v1.3h-2a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5h-2v-1.3a5.5 5.5 0 0 0 4.75-5.45.75.75 0 0 0-1.5 0 4 4 0 0 1-8 0A.75.75 0 0 0 3.25 7z"/></svg><span>Start talking</span></button>
+    <p id="dictateStatus" role="status"></p>
+    <textarea id="dictateText" dir="auto" aria-label="Dictated text" placeholder="Your words appear here as you talk. Correct them, or type, here too."></textarea>
+    <div class="dictate-actions">
+      <button id="dictateCopy">Copy</button>
+      <button id="dictateShare">Share</button>
+      <button id="dictateClear">Clear</button>
+    </div>
+    <small class="storagehint">Speech recognition runs on this device (TinyASR, by Telegram). Nothing you say is sent anywhere. The text stays in this browser until you clear it.</small>
   </aside>
 
   <section id="translation" hidden role="dialog" aria-label="Word translation">

@@ -1,6 +1,6 @@
 # Margin
 
-A desktop-focused book reader that gives the page most of the window. Double-click a word for a Persian translation without leaving the book, even in focus mode. Translation can run privately on your device.
+A desktop-focused book reader that gives the page most of the window. Double-click a word for a Persian translation without leaving the book, even in focus mode. Translation can run privately on your device. Margin also takes dictation: talk, in English or Persian, and it writes the words down as you say them, on your device.
 
 ## Run locally
 
@@ -76,12 +76,12 @@ Browsers can clear a site's data: when you clear browsing data, when the device 
 
 ## Offline and installing
 
-After the first visit Margin opens and works without a connection: reading, importing, highlighting, notes, backups, translating on the device, and reading aloud, each once its model is downloaded. Translation with MyMemory needs the internet.
+After the first visit Margin opens and works without a connection: reading, importing, highlighting, notes, backups, translating on the device, reading aloud, and dictation, each once its model is downloaded. Translation with MyMemory needs the internet.
 
-- The app itself, about 2.5 MB, is saved on the first visit, after the first page is up. Larger parts are saved the first time they are used: PDF.js's fonts and character maps, the natural-voice and translation engines, and the starter books.
+- The app itself, about 2.5 MB, is saved on the first visit, after the first page is up. Larger parts are saved the first time they are used: PDF.js's fonts and character maps, the natural-voice, dictation and translation engines, and the starter books.
 - A new version downloads in the background, fetching only the files that changed. "A new version of Margin is ready" then offers to reload; the open page keeps its version until then. Nothing is lost by reloading, since everything is saved as it changes.
 - Chrome, Edge, and Android offer **Install Margin as an app** in the library when the browser allows it. On iPhone and iPad, tap Share, then Add to Home Screen. Installed, Margin opens in its own window, and Safari no longer clears its data after seven days without a visit.
-- The service worker (`dist/sw.js`) is written by the build, listing every file with a hash of its content. It only answers requests for Margin's own files and leaves MyMemory, voice and translation model downloads, and their caches alone.
+- The service worker (`dist/sw.js`) is written by the build, listing every file with a hash of its content. It only answers requests for Margin's own files and leaves MyMemory, voice, dictation and translation model downloads, and their caches alone.
 - The service worker also makes the page cross-origin isolated, which lets the natural voices use several cores. GitHub Pages cannot send the headers for that (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`), so the service worker adds them to every file it answers with. The first visit, which the service worker does not answer yet, is not isolated, and neither is a hard reload, which skips the service worker. Margin loads nothing from other sites but what it asks for with CORS (MyMemory and the model downloads), which isolation allows.
 
 ## Read aloud
@@ -127,6 +127,21 @@ Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models
 - Long reads keep going. eSpeak, which turns text into phonemes, leaks memory on every sentence; it used to stop reading after about 70 to 95 sentences, or crash the page. A fresh eSpeak now takes over every 20 sentences, in about 20 ms. If the engine still fails, it is restarted and the sentence made again, and a sentence whose audio will not play is skipped.
 - The engine holds a few hundred MB while it runs. Two minutes after the player is closed it is let go, giving that memory back, and the voice loads again from the browser when next used. A voice still downloading is never cut off.
 
+## Dictate
+
+Dictate turns speech into text, in English or Persian, on any device with a microphone: phones, tablets and computers. It is a tool of its own, not tied to the open book. Tap the microphone in the header, then **Start talking**, and the words appear as you say them. Correct them if needed, then copy or share the text.
+
+- Speech recognition runs on your device, with [TinyASR](https://github.com/dkaraush/tinyasr), Telegram's on-device speech recognition, as WebAssembly in a worker. Nothing you say leaves the device, and once it is downloaded, dictation works offline.
+- The first time, Dictate offers a one-time download of 32 MB: TinyASR's English and Persian model (30 MB) and Silero's voice activity detector (2 MB), which tells speech from silence. They come from TinyASR's repository on Hugging Face, pinned to one revision, are checked against their SHA-256 hashes, and are kept in the browser's cache. The engine itself (0.9 MB) is part of Margin.
+- Choose **English** or **فارسی** above the button; the choice is remembered, and a browser set to Persian starts with Persian. Changing the language while you talk goes on in the new one, after the words already written.
+- The words go where the caret is (in place of a selection), spaced from the text around them. While listening, the text box waits; when you stop, edit it as you like. The text stays in this browser until you clear it, and **Clear** asks for a second tap.
+- TinyASR writes punctuation and capitals, and Persian numbers in Persian digits («در سال ۱۳۵۷…»). The text box follows the text's direction, so Persian runs right to left.
+- **Copy** puts the text on the clipboard. **Share**, where the device can, hands it to another app.
+- The microphone is on only while listening, and the header's microphone turns red meanwhile. Closing the drawer or leaving the page turns it off. The screen stays on while listening, where the browser allows it, since a locked phone stops the microphone. Reading aloud pauses when dictation starts, so the microphone does not hear it.
+- The browser asks once for the microphone. If it was refused, Margin says how to allow it; it also says when there is no microphone or another app holds it. Dictation needs a secure page (https or localhost) and a recent browser: Chrome or Edge 80, Safari 16.4, or Firefox 114.
+- Speed: on one core of the 4-core server processor the tests ran on, recognition at speaking pace kept the core 40–55% busy. On phones and on computers with four cores or fewer, Margin turns on TinyASR's low-CPU mode: the words in the middle of a sentence are updated less often and more simply, and each sentence is still written down in full once it ends, as well as without it. With the engine's clock slowed down to imitate a device four times slower, the words still came, at most two seconds behind the speech, and word for word in the end. TinyASR finishes a sentence in the pause after it, so Stop after a pause is quick; Stop in the middle of a sentence waits for that sentence, a few seconds on a slow phone.
+- Limits: one language at a time, English or Persian. It writes what it hears, so names and rare words can come out wrong, and a noisy room makes it hear less. It runs on one core: TinyASR also has a multi-core build, which Margin does not use yet.
+
 ## Starter books
 
 `src/books/` holds two illustrated Project Gutenberg EPUBs, public domain in the USA, with a 90 × 126 cover thumbnail each. The build copies them to `dist/books/`.
@@ -144,7 +159,7 @@ Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Bundles `src/` into `dist/`, copies the PDF.js resources, builds the natural voices' engine into `dist/voice/`, and puts the translation engine and models into `dist/translate/` |
+| `npm run build` | Bundles `src/` into `dist/`, copies the PDF.js resources, builds the natural voices' engine into `dist/voice/`, puts the translation engine and models into `dist/translate/`, and dictation's worker and TinyASR's engine into `dist/dictate/` |
 | `npm start` | Serves `dist/` on loopback |
 | `npm run dev` | Builds, then serves |
 | `npm test` | Runs the unit tests in `test/` |
@@ -152,11 +167,13 @@ Natural voices are [Piper](https://github.com/OHF-Voice/piper1-gpl) voice models
 | `npm run test:voices` | Runs the natural-voice browser tests, which download the real voice models once |
 | `npm run check` | Bundles in memory, checks syntax, and runs the unit tests |
 
-The browser tests need Chromium for Playwright once: `npx playwright install chromium`. They make their own fixture files, and take the original build from git to test upgrading a library it made. Downloaded voice models are kept in `node_modules/.cache/margin-e2e/`.
+The browser tests need Chromium for Playwright once: `npx playwright install chromium`. They make their own fixture files, and take the original build from git to test upgrading a library it made. Downloaded voice and dictation models are kept in `node_modules/.cache/margin-e2e/`.
 
 Rebuild after editing and commit `dist/` with the source. The hosted site serves `dist/` as it is.
 
 The translation models (`dist/translate/models/`, 31 MB) are not committed. The build downloads them from Mozilla's public bucket of Firefox Translations models, checks each file against the SHA-256 hashes in `src/translation-models.js`, and keeps them in `node_modules/.cache/` so they are downloaded once. The GitHub Pages site is the build's output, so it serves them. A copy of the committed `dist/` alone has no models to serve: there the download fails, and MyMemory still translates. The browser tests put them in place themselves. `node tools/translation-models.cjs` prints the list from Mozilla's registry. Mozilla's own download address for Firefox refuses other browsers, which is why the site serves the files.
+
+TinyASR's engine (`dist/dictate/tinyasr-relaxed.wasm` and `tinyasr.wasm`, 0.9 MB each) is committed. The build downloads it from the TinyASR project's repository at the commit `src/dictation-models.js` names, checks it against the hashes listed there, and keeps it in `node_modules/.cache/margin-tinyasr/`. The project builds it from its Rust source. Built here from the same commit with stable Rust, without one setting of the project's build that needs nightly Cargo, it came out 5 KB smaller and wrote the same text. Its model is not served by Margin: the reader's browser downloads it from Hugging Face.
 
 ### Source map
 
@@ -181,7 +198,11 @@ The translation models (`dist/translate/models/`, 31 MB) are not committed. The 
 | `src/natural-speech.js` | The main thread's side of natural voices: the worker, downloads, recent sentences' audio |
 | `src/voice-worker.js` | The natural voices' engine: eSpeak NG phonemes and the Piper model in ONNX Runtime, on up to four threads |
 | `src/piper-phonemes.js` | Preparing text for eSpeak and numbering its phonemes as Piper does |
-| `src/licenses/` | Licenses of the speech and translation engines, copied into `dist/voice/` and `dist/translate/` |
+| `src/dictation.js` | The dictation drawer: the microphone, the download, the text, copying and sharing |
+| `src/dictation-models.js` | TinyASR's engine and model, where they come from, and how its words become text |
+| `src/dictation-worker.js` | Dictation's worker: TinyASR's engine, downloading and checking the model, recognizing |
+| `src/microphone-worklet.js` | The microphone's sound as 16 kHz mono, in the audio thread |
+| `src/licenses/` | Licenses of the speech, dictation and translation engines, copied into `dist/voice/`, `dist/dictate/` and `dist/translate/` |
 | `src/notebook-markdown.js` | Notebook export to Markdown |
 | `src/import/` | Turning PDF, EPUB, text, and Markdown files into books |
 | `src/import/epub.js` | Unpacking an EPUB and rebuilding its chapters from an allowlist of elements |
@@ -206,7 +227,7 @@ Highlights are stored as character offsets into a page's text. Changing how an e
 
 ## Verification
 
-Unit tests cover EPUB, text, and Markdown import, the translation models (their list, which pairs the device translates, and the engine copied unmodified), library backups (every kind of book written and read back, other files refused, records and pages checked, merging into a library), finding sentences and choosing voices for read aloud, PDF text in reading order (lines from a real pdfFactory export: words drawn in pieces from left to right, joined shapes, missing spaces, mirrored brackets, numbers, dates, percent signs, and English words, while lines that already read right stay the same objects), notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text (Persian numbers and abbreviations checked against eSpeak's real phonemes too), phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles.
+Unit tests cover EPUB, text, and Markdown import, the translation models (their list, which pairs the device translates, and the engine copied unmodified), library backups (every kind of book written and read back, other files refused, records and pages checked, merging into a library), finding sentences and choosing voices for read aloud, PDF text in reading order (lines from a real pdfFactory export: words drawn in pieces from left to right, joined shapes, missing spaces, mirrored brackets, numbers, dates, percent signs, and English words, while lines that already read right stay the same objects), notebook export, and the local server's path handling. For natural voices they cover the choice of voice, preparing text (Persian numbers and abbreviations checked against eSpeak's real phonemes too), phoneme ids (matched against piper-phonemize's own output), and trimming eSpeak's data (phonemes are unchanged). The EPUB tests run the importer against jsdom and check images, covers, links, footnotes, tables, and the removal of scripts and styles. For dictation they cover how TinyASR's words become text (joined words, words still open being replaced, final words), where dictated words go in the text, the language chosen, the engine files shipped being exactly the pinned ones, and the microphone's resampling: 48, 44.1, 16 and 8 kHz come out as 16 kHz in 40 ms pieces, a 440 Hz voice comes through whole, sound too high for 16 kHz is mostly kept out, and stereo is heard as one channel.
 
 The browser tests in `e2e/` run in Chromium on every pull request, and the site is published only when they pass. They check:
 
@@ -222,10 +243,11 @@ The browser tests in `e2e/` run in Chromium on every pull request, and the site 
 - Offline: after one visit the app reloads without a connection on the book that was open, and a PDF and an EPUB import and render offline. The first visit is not cross-origin isolated and the reload is, so these run isolated. A new version is offered, downloads only the file that changed, keeps the open page on its version until Reload, then takes over and clears the old files. Chrome finds nothing stopping an install, and every icon has its stated size.
 - Translation on the device, with Mozilla's real models: the first translation offers the 15 MB download, shows its progress, and then translates in the browser; a word and a whole sentence come out in Persian, and Persian comes out in English ("The house is at the end of the street."). Nothing is sent to MyMemory. After a reload without a connection, now cross-origin isolated, the device still translates. Each direction downloads only its own files, and switching back and forth keeps working. Choosing MyMemory instead is kept; translating online once keeps the device as the service; a pair with no model says so and translates online only when asked.
 - PDFs in an older Safari: with the page and the PDF worker stripped of what Safari 18 and 26.2 added (Map's `getOrInsertComputed`, `Math.sumPrecise`, `Promise.try`, `URL.parse` and others), an English and a Persian PDF import and draw their pages with their text, and nothing fails. With PDF.js's modern build the same test fails.
+- Dictation, with TinyASR's real model and recorded speech (Kristin reading Lewis Carroll, Ganji in Persian) played through Chromium's fake microphone: nothing downloads until asked; the download shows its progress and fetches each file once; the English is written down word for word as it is said, the first words seconds before the last, after the text that was there; while listening the header's microphone is lit and the text box waits; Stop turns the microphone off, and so does closing the drawer; Copy works; after a reload the text is kept and nothing downloads again. In a second browser with the same storage and no server at all, the Persian is written down word for word, right to left, offline. On an emulated Pixel 7, changing from English to Persian while listening loses no word. A failed download says so and can be retried; no microphone, and a refused microphone, each say what to do.
 - Persistent zoom, keyboard navigation, focus mode, the night theme, and notebook export.
 - Highlight then translate without reselecting, and translate then highlight without closing the popup.
 
-Checked once by hand: a 37-page Persian law text exported by pdfFactory, which draws words backwards in joined shapes, reads in order on every page, aloud too, and a selection covers the words it names; two illustrated Project Gutenberg EPUBs (every image loaded, every internal link reached its target, decorated first letters showed as drop caps); a speech recognizer (Whisper) transcribed Kristin and Cori word for word, and Ganji's Persian almost word for word, numbers included (Amir less well); in WebKit (WebKitGTK 2.52 with `SharedArrayBuffer` on) the engine ran on four threads, and a thread whose script failed, or never came, gave way to one thread; and highlighting works while translation is unavailable.
+Checked once by hand: a 37-page Persian law text exported by pdfFactory, which draws words backwards in joined shapes, reads in order on every page, aloud too, and a selection covers the words it names; two illustrated Project Gutenberg EPUBs (every image loaded, every internal link reached its target, decorated first letters showed as drop caps); a speech recognizer (Whisper) transcribed Kristin and Cori word for word, and Ganji's Persian almost word for word, numbers included (Amir less well); in WebKit (WebKitGTK 2.52 with `SharedArrayBuffer` on) the engine ran on four threads, and a thread whose script failed, or never came, gave way to one thread; and highlighting works while translation is unavailable. For dictation: in WebKit (WebKitGTK 2.52), which has no relaxed SIMD and so runs TinyASR's plain engine, the worker loaded the model from its cache in 0.6 s and wrote both recordings down word for word, and the microphone's worklet loaded; WebKit here has no sound output, so the microphone itself was not tried there. TinyASR's speed was measured in Node with the engine's clock slowed down, as described under [Dictate](#dictate). Real phones and Safari itself were not tested.
 
 ## Dependencies
 
@@ -234,3 +256,5 @@ PDF rendering uses Mozilla PDF.js (Apache 2.0). EPUB unpacking uses fflate (MIT)
 Translation on the device uses Bergamot Translator (MPL 2.0, <https://github.com/browsermt/bergamot-translator>), unmodified from its npm package, with Mozilla's Firefox Translations models (MPL 2.0). The site serves both in `dist/translate/`, with `LICENSES.txt` and `MPL-2.0.txt`.
 
 Natural voices use ONNX Runtime Web (MIT) and piper-phonemize (MIT) with eSpeak NG, from the `@diffusionstudio/piper-wasm` build. eSpeak NG is licensed under the GPL, version 3 or later: the site serves it as its own files in `dist/voice/`, with `LICENSES.txt` (where its source is) and `GPL-3.0.txt`. To ship Margin under terms that do not allow that, replace the phonemizer. The build keeps only eSpeak's English and Persian dictionaries, 1.3 MB of its 18 MB.
+
+Dictation uses TinyASR (Apache 2.0, <https://github.com/dkaraush/tinyasr>), Telegram's on-device speech recognition, its WebAssembly engine unmodified. The site serves it in `dist/dictate/`, with `LICENSES.txt` and `Apache-2.0.txt`. Its English and Persian model (Apache 2.0, trained mostly on the YODAS v3 dataset, CC BY 3.0) and Silero VAD (MIT) are downloaded by the browser from Hugging Face.

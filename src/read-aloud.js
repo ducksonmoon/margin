@@ -489,6 +489,11 @@ function pause() {
   renderStatus();
 }
 
+/** Pauses reading aloud, if it is playing: dictation starts, and the microphone would hear it. */
+export function pauseReading() {
+  if (session?.playing) pause();
+}
+
 /** Starts reading, or pauses and resumes it (the L key and the player's button). */
 export function toggleReading() {
   if (!session) startReading();

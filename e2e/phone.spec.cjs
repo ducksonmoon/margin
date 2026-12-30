@@ -14,7 +14,13 @@ const DEVICE_SPEECH = () => {
   const voices = [{ name: 'Samantha', lang: 'en-US', voiceURI: 'samantha', localService: true, default: true }];
   class Utterance { constructor(text) { Object.assign(this, { text, lang: '', rate: 1, voice: null }); } }
   const queue = [];
-  const start = () => setTimeout(() => queue[0]?.onstart?.({}), 0);
+  // How many sentences have started: the reader scrolls the page to each one as it starts.
+  window.__started = 0;
+  const start = () => setTimeout(() => {
+    if (!queue[0]) return;
+    window.__started += 1;
+    queue[0].onstart?.({});
+  }, 0);
   const synth = {
     getVoices: () => voices,
     speak(utterance) {
@@ -183,7 +189,8 @@ test('wherever the selection is, the toolbar keeps clear of the phone’s own me
     });
     await page.tap('#listen');
     await page.waitForSelector('#player:not([hidden])');
-    await page.waitForFunction(() => CSS.highlights.has('reading'));
+    // Once the voice has started, as a reader would hear it: its start brings the sentence into view.
+    await page.waitForFunction(() => CSS.highlights.has('reading') && window.__started > 0);
     await placeParagraph(page, 'Consider', 'middle');
     await longPressSelect(page, cdp, 'Consider');
     const withPlayer = await layout(page);
@@ -243,12 +250,17 @@ test('the selection toolbar, translation popup and drawers fit a 360 px phone', 
   const { context, page } = await openPhone(browser, PHONES['Galaxy S8 (360 px)']);
   const cdp = await context.newCDPSession(page);
   const tooSmall = list => list.filter(c => c.h < 44 || c.w < 36);
-  for (const [toggle, panel, close] of [['#libraryToggle', '#libraryPanel', '#closeLibrary'], ['#notesToggle', '#notesPanel', '#closeNotes']]) {
+  for (const [toggle, panel, close] of [['#libraryToggle', '#libraryPanel', '#closeLibrary'], ['#notesToggle', '#notesPanel', '#closeNotes'], ['#dictateToggle', '#dictatePanel', '#closeDictate']]) {
     await page.tap(toggle);
     await page.waitForSelector(`${panel}:not([hidden])`);
     await page.waitForTimeout(300);
     const list = (await controls(page, panel)).filter(c => !/^(book-remove|import)$/.test(c.id));
     check(`${panel}: controls are large enough`, tooSmall(list).length === 0, describe(tooSmall(list)));
+    if (panel === '#dictatePanel') {
+      const box = await page.$eval('#dictateText', el => ({ font: parseFloat(getComputedStyle(el).fontSize), right: el.getBoundingClientRect().right, vw: innerWidth }));
+      check('the dictation text box does not make iPhone zoom, and fits', box.font >= 16 && box.right <= box.vw, JSON.stringify(box));
+      await page.screenshot({ path: testInfo.outputPath('dictate-360.png') });
+    }
     await page.tap(close);
   }
   await longPressSelect(page, cdp, 'name');

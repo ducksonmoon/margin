@@ -7,7 +7,10 @@
  * with Mozilla's translation models in dist/translate/models/: these are
  * downloaded from Mozilla's public bucket (kept in node_modules/.cache so
  * they are fetched once), checked against src/translation-models.js, and not
- * committed. Last comes the service worker, which lists every
+ * committed. Dictation's worker goes into dist/dictate/, with TinyASR's
+ * engine, downloaded from the TinyASR project at the commit
+ * src/dictation-models.js names and checked against its hashes. Last comes
+ * the service worker, which lists every
  * file written with a hash of its content, so the app works offline and a
  * new version only downloads what changed.
  *
@@ -149,6 +152,58 @@ function copyTranslationEngine() {
   fs.copyFileSync(path.join(root, 'src/licenses/MPL-2.0.txt'), path.join(translate, 'MPL-2.0.txt'));
 }
 
+/** Downloaded TinyASR engine files, by their SHA-256, so each is fetched once. */
+const ENGINE_DOWNLOADS = path.join(root, 'node_modules', '.cache', 'margin-tinyasr');
+
+/** The TinyASR engine file `name`, downloaded the first time from the commit src/dictation-models.js names. */
+async function tinyasrFile(name, hash, url) {
+  const kept = path.join(ENGINE_DOWNLOADS, hash);
+  if (fs.existsSync(kept) && sha256(fs.readFileSync(kept)) === hash) return fs.readFileSync(kept);
+  let data;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    data = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    throw new Error(`Could not download TinyASR's ${name} from ${url}: ${error.message}`);
+  }
+  if (sha256(data) !== hash) throw new Error(`TinyASR's ${name} from ${url} is not the one src/dictation-models.js lists.`);
+  fs.mkdirSync(ENGINE_DOWNLOADS, { recursive: true });
+  fs.writeFileSync(`${kept}.part`, data);
+  fs.renameSync(`${kept}.part`, kept);
+  return data;
+}
+
+/** Builds dictation's worker into dist/dictate/, with the microphone's worklet, TinyASR's engine and its license. */
+async function buildDictation() {
+  const dictate = path.join(dist, 'dictate');
+  await esbuild.build({
+    entryPoints: [path.join(root, 'src/dictation-worker.js')],
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    outfile: path.join(dictate, 'worker.js'),
+    write: !checkOnly,
+    logLevel: 'warning',
+  });
+  // The worklet is a module of its own, which the page adds to its audio context.
+  await esbuild.build({
+    entryPoints: [path.join(root, 'src/microphone-worklet.js')],
+    minify: true,
+    outfile: path.join(dictate, 'microphone.js'),
+    write: !checkOnly,
+    logLevel: 'warning',
+  });
+  if (checkOnly) return;
+
+  const { ENGINE_FILES, engineUrl } = await import('./src/dictation-models.js');
+  for (const [name, hash] of Object.entries(ENGINE_FILES)) {
+    const data = await tinyasrFile(name, hash, engineUrl(name));
+    fs.writeFileSync(path.join(dictate, name === 'LICENSE' ? 'Apache-2.0.txt' : name), data);
+  }
+  fs.copyFileSync(path.join(root, 'src/licenses/dictation.txt'), path.join(dictate, 'LICENSES.txt'));
+}
+
 /** Files that make up the app itself, saved for offline use on the first visit. The rest are saved when first used. */
 const SHELL = [/^index\.html$/, /^app\.(js|css)$/, /^pdf\.worker\.min\.mjs$/, /^manifest\.webmanifest$/, /^icons\//, /^books\/.*\.jpg$/];
 
@@ -201,6 +256,7 @@ async function build() {
     logLevel: 'warning',
   });
   await buildVoiceWorker();
+  await buildDictation();
   if (checkOnly) {
     await buildServiceWorker();
     console.log('Margin bundles without errors.');

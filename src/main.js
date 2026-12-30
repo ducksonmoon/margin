@@ -10,12 +10,14 @@
  *   library.js            the library drawer: adding and removing books, backups
  *   backup.js             the library backup file: writing, reading, merging
  *   notebook.js           the notebook drawer: highlights, thoughts, words
+ *   dictation.js          the dictation drawer: speech to text, on the device
  *   storage.js            IndexedDB and preferences
  *   offline.js            the service worker (sw.js), updates, installing the app
  */
 
 import './styles/reader.css';
 import { $, isTypingTarget, toast } from './dom.js';
+import { initDictation } from './dictation.js';
 import { closeDrawers, initDrawers, isDrawerOpen } from './drawers.js';
 import { paintHighlights } from './highlights.js';
 import { initLibrary, openLibrary, sortBooks } from './library.js';
@@ -85,6 +87,7 @@ function initControls() {
   initLibrary();
   initNotebook();
   initReadAloud();
+  initDictation();
 
   $('libraryToggle').onclick = openLibrary;
   $('notesToggle').onclick = openNotebook;
