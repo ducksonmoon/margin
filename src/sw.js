@@ -7,12 +7,13 @@
  * after all of them (VERSION). Installing a version saves the shell in a
  * cache of that name, taking unchanged files from the previous version's
  * cache instead of downloading them again. Other files, such as PDF.js's
- * fonts, the speech and translation engines and the starter books, are
- * saved the first time they are used.
+ * fonts, the speech, dictation and translation engines and the starter
+ * books, are saved the first time they are used.
  *
  * Files are answered from the cache first. Only this site's own files are
- * handled; MyMemory, voice and translation model downloads and everything
- * else go to the network untouched, and their caches are left alone.
+ * handled; MyMemory, voice, dictation and translation model downloads and
+ * everything else go to the network untouched, and their caches are left
+ * alone.
  *
  * Every file it answers with says the page is cross-origin isolated (see
  * ISOLATION), which GitHub Pages cannot say itself: that is what lets the
@@ -35,8 +36,8 @@ const HASH_HEADER = 'X-Margin-Hash';
  * files are answered, not saved with them, so the first visit, which the
  * service worker does not answer yet, stays single-threaded until the next.
  * Margin loads only its own files; the other sites it reaches (MyMemory, the
- * voice and translation downloads) are asked with CORS, which isolation
- * allows.
+ * voice, dictation and translation downloads) are asked with CORS, which
+ * isolation allows.
  */
 const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 

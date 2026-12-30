@@ -22,6 +22,7 @@ const FIXTURES = path.join(CACHE, 'fixtures');
 const OLD_BUILD_COMMIT = 'aea5426db44ae11c69d68e3de77d7fa9dd7057ca';
 const OLD_BUILD = path.join(CACHE, `build-${OLD_BUILD_COMMIT.slice(0, 7)}`, 'dist');
 const VOICE_CACHE = path.join(CACHE, 'voices');
+const DICTATION_CACHE = path.join(CACHE, 'dictation');
 
 /**
  * Records one check without stopping the test, so a run reports every
@@ -90,13 +91,17 @@ async function fakeTranslation(context, translation = 'خوش‌اقبالی', {
 }
 
 /**
- * Serves natural-voice downloads from a local copy after the first run, so
- * the voice tests download each model once (CI caches the copy).
+ * Serves the downloads under `prefix` from a copy in `directory` after the
+ * first run, so the tests download each model once (CI caches the copy).
+ * Each file is kept under its path after `prefix`. Returns the URLs asked
+ * for, copy or not.
  */
-async function keepVoiceDownloads(context) {
-  await context.route(/^https:\/\/huggingface\.co\/rhasspy\/piper-voices\/resolve\//, async route => {
-    const url = new URL(route.request().url());
-    const file = path.join(VOICE_CACHE, ...url.pathname.split('/').slice(4).map(decodeURIComponent));
+async function keepDownloads(context, prefix, directory) {
+  const requests = [];
+  await context.route(url => url.href.startsWith(prefix), async route => {
+    const url = route.request().url();
+    requests.push(url);
+    const file = path.join(directory, ...url.slice(prefix.length).split('/').map(decodeURIComponent));
     const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/octet-stream' };
     if (fs.existsSync(file)) {
       await route.fulfill({ status: 200, headers, body: fs.readFileSync(file) });
@@ -111,6 +116,13 @@ async function keepVoiceDownloads(context) {
     }
     await route.fulfill({ status: response.status(), headers, body });
   });
+  return requests;
 }
 
-module.exports = { CACHE, DIST, FIXTURES, OLD_BUILD, OLD_BUILD_COMMIT, ROOT, check, fakeTranslation, keepVoiceDownloads, origin };
+/** Natural-voice downloads, from a local copy after the first run. */
+const keepVoiceDownloads = context => keepDownloads(context, 'https://huggingface.co/rhasspy/piper-voices/resolve/', VOICE_CACHE);
+
+/** TinyASR's model downloads (dictation), from a local copy after the first run. */
+const keepDictationDownloads = context => keepDownloads(context, 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/', DICTATION_CACHE);
+
+module.exports = { CACHE, DIST, FIXTURES, OLD_BUILD, OLD_BUILD_COMMIT, ROOT, check, fakeTranslation, keepDictationDownloads, keepVoiceDownloads, origin };

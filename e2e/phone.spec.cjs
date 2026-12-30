@@ -243,12 +243,17 @@ test('the selection toolbar, translation popup and drawers fit a 360 px phone', 
   const { context, page } = await openPhone(browser, PHONES['Galaxy S8 (360 px)']);
   const cdp = await context.newCDPSession(page);
   const tooSmall = list => list.filter(c => c.h < 44 || c.w < 36);
-  for (const [toggle, panel, close] of [['#libraryToggle', '#libraryPanel', '#closeLibrary'], ['#notesToggle', '#notesPanel', '#closeNotes']]) {
+  for (const [toggle, panel, close] of [['#libraryToggle', '#libraryPanel', '#closeLibrary'], ['#notesToggle', '#notesPanel', '#closeNotes'], ['#dictateToggle', '#dictatePanel', '#closeDictate']]) {
     await page.tap(toggle);
     await page.waitForSelector(`${panel}:not([hidden])`);
     await page.waitForTimeout(300);
     const list = (await controls(page, panel)).filter(c => !/^(book-remove|import)$/.test(c.id));
     check(`${panel}: controls are large enough`, tooSmall(list).length === 0, describe(tooSmall(list)));
+    if (panel === '#dictatePanel') {
+      const box = await page.$eval('#dictateText', el => ({ font: parseFloat(getComputedStyle(el).fontSize), right: el.getBoundingClientRect().right, vw: innerWidth }));
+      check('the dictation text box does not make iPhone zoom, and fits', box.font >= 16 && box.right <= box.vw, JSON.stringify(box));
+      await page.screenshot({ path: testInfo.outputPath('dictate-360.png') });
+    }
     await page.tap(close);
   }
   await longPressSelect(page, cdp, 'name');

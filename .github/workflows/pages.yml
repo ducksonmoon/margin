@@ -39,6 +39,12 @@ jobs:
           path: node_modules/.cache/margin-translation-models
           key: translation-models-${{ hashFiles('src/translation-models.js') }}
 
+      # And TinyASR's engine for dictation, checked against the hashes in src/dictation-models.js.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/margin-tinyasr
+          key: tinyasr-engine-${{ hashFiles('src/dictation-models.js') }}
+
       - run: npm run build
 
       # dist/ is committed for the other hosted copy, so it must match the source.
@@ -75,6 +81,12 @@ jobs:
         with:
           path: node_modules/.cache/margin-e2e/voices
           key: piper-voices-${{ hashFiles('src/natural-voices.js') }}
+
+      # The dictation tests download TinyASR's real model once.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/margin-e2e/dictation
+          key: tinyasr-model-${{ hashFiles('src/dictation-models.js') }}
 
       # The translation tests use Mozilla's real models, which the test setup puts into dist/.
       - uses: actions/cache@v4

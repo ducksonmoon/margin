@@ -713,6 +713,120 @@ body.night #paper.pdf canvas {
   color: var(--muted);
 }
 
+/* Dictation */
+
+#dictateToggle svg,
+#dictateMic svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  vertical-align: -2px;
+}
+
+/* Red while the microphone is on, wherever the drawer is. */
+#dictateToggle.on {
+  color: #b23a2b;
+}
+
+.dictate-languages {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.dictate-languages button,
+.dictate-actions button {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.dictate-languages button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+
+#dictateMic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#dictateMic svg {
+  width: 15px;
+  height: 15px;
+}
+
+#dictateMic[aria-pressed='true'] {
+  background: #a3392b;
+}
+
+#dictateMic[aria-pressed='true'] svg {
+  animation: listening 1.2s ease-in-out infinite;
+}
+
+#dictateMic:disabled {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+@keyframes listening {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dictateMic[aria-pressed='true'] svg {
+    animation: none;
+  }
+}
+
+#dictateStatus {
+  min-height: 1.7em;
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+#dictateStatus.error {
+  color: #a3392b;
+}
+
+body.night #dictateStatus.error,
+body.night #dictateToggle.on {
+  color: #f08a78;
+}
+
+#dictateText {
+  display: block;
+  width: 100%;
+  height: 40vh;
+  min-height: 200px;
+  padding: 10px;
+  resize: vertical;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  /* 16 px: iPhone Safari zooms in on smaller text fields. */
+  font: 16px / 1.7 Georgia, serif;
+}
+
+/* While listening, the words are the microphone's. */
+#dictateText:read-only {
+  border-color: var(--accent);
+}
+
+.dictate-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
 /* ------------------------------------------------------------------ */
 /* Selection toolbar                                                    */
 /* ------------------------------------------------------------------ */
@@ -1050,7 +1164,8 @@ body.listening.voice-status #toast {
 
   .separator,
   #theme span,
-  #listen span {
+  #listen span,
+  #dictateToggle span {
     display: none;
   }
 
@@ -1161,6 +1276,8 @@ body.listening.voice-status #toast {
 
   .selection-actions button,
   .offer-actions button,
+  .dictate-languages button,
+  .dictate-actions button,
   .tabs button,
   .backup button,
   .install,
@@ -1225,5 +1342,16 @@ body.listening.voice-status #toast {
   .toolbar button {
     min-width: 36px;
     padding: 0 6px;
+  }
+}
+
+/* The narrowest phones (320 px): a shorter name makes room for the library button. */
+@media (max-width: 340px) {
+  #notesToggle span {
+    display: none;
+  }
+
+  #notesToggle::after {
+    content: 'Notes';
   }
 }
